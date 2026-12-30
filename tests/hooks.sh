@@ -1,7 +1,8 @@
 #!/bin/bash
 # Self-test: installs the harness into a throwaway git repo and checks each hook's block/allow behaviour.
-# Usage: tests/run.sh   (exit 0 = all pass). Does not call GitHub: the gh merge case is not tested here.
+# Usage: tests/hooks.sh   (exit 0 = all pass). Does not call GitHub: the gh merge case is not tested here.
 set -u
+export HARNESS_ALLOW_DIRTY=1
 src=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 pass=0; fail=0

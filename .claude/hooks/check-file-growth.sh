@@ -1,12 +1,12 @@
 #!/bin/bash
-# SIZE GATE (CLAUDE.md ACTIVE RULES 5): a file over its limit may NOT grow, justification or not, and a new or
+# SIZE GATE (the one home of the file-size rule, [ENFORCED]): a file over its limit may NOT grow, justification or not, and a new or
 # changed file may not cross it. Limits: source/test/doc 200 (.ts .tsx .js .jsx .mjs .cjs .md .sh .html .css .py
 # .sql .go .rb .java .kt .swift .rs), config 100 (.json .yml .yaml .toml at the repo root, in .github/ or config/).
 # Other .json is treated as data and skipped. Extra skips: SIZE_GATE_SKIP in .claude/harness.env (space-separated
 # shell globs, e.g. "db/seed/* fixtures/*"). Renames compare against the old path.
 # Compares git content, so it catches every edit path (editor, sed, git apply, scripts).
 #   check-file-growth.sh              staged index vs HEAD (used by .githooks/pre-commit)
-#   check-file-growth.sh BASE [HEAD]  BASE..HEAD (branch gate)
+#   check-file-growth.sh <base> [<head>]  base..head (branch gate)
 #   check-file-growth.sh --file PATH  one working-tree file vs HEAD (used by check-file-length.sh)
 set -u
 if [ "${1:-}" = "--file" ]; then
@@ -52,5 +52,5 @@ while IFS=$'\t' read -r status a b; do
     fail=1
   fi
 done <<< "$changes"
-[ $fail -eq 0 ] || { echo "SIZE GATE FAILED: shrink these files or extract a module (CLAUDE.md ACTIVE RULES 5)." >&2; exit 1; }
+[ $fail -eq 0 ] || { echo "SIZE GATE FAILED: shrink these files or extract a module ([SPLIT-AT-BOUNDARY])." >&2; exit 1; }
 exit 0

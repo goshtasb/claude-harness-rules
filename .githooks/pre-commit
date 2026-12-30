@@ -1,0 +1,9 @@
+#!/bin/sh
+# PRE-COMMIT BARRIER: native git hooks, no dependencies. Arm once per clone: git config core.hooksPath .githooks
+# Size gate, structure check, then PRECOMMIT_EXTRA from .claude/harness.env (one more FAST check, e.g. a lint).
+set -e
+top=$(git rev-parse --show-toplevel)
+"$top/.claude/hooks/check-file-growth.sh"
+"$top/.claude/hooks/check-structure.sh" >/dev/null || { "$top/.claude/hooks/check-structure.sh" | grep -v PASS >&2; exit 1; }
+[ -f "$top/.claude/harness.env" ] && . "$top/.claude/harness.env"
+if [ -n "${PRECOMMIT_EXTRA:-}" ]; then sh -c "$PRECOMMIT_EXTRA"; fi

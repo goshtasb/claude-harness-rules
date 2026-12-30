@@ -1,0 +1,14 @@
+# Workflow (always loaded; roles are the agents in .claude/agents, the operator is the human owner)
+- WIP: At most 2 tasks and 2 agents at once, on different files; a new finding is one parking-lot line, never side work.
+- CAPS: Per task at most 2 rulings, 2 review passes (QA is not one) and 3 failures (a QA FAIL counts); the architect gets 15 minutes a run and never measures. On any cap: stop; the research analyst decides.
+- DESIGN-REVIEW: Senior + staff review a ruling, 1 pass each, only when it is RISKY (money math, billing, core routing, changing a live decision layer) or moves a previously-correct case.
+- FIX-BY-DELETION: Fixes delete or replace: no new guard, keyword rule, fallback reader or parallel layer; net module lines stay flat or drop. Operator-ordered new work reports lines added.
+- MOVED-CASES: A change that moves a previously-correct case lists each once (old vs new); a customer price move goes to the operator, every other move to the research analyst ("accept, or keep piece X"). No ruling loops.
+- GATE: A merge to the development branch needs GATE: PASS and a qa-verifier PASS on the same sha; procedure in the harness-gate skill.
+- DECISIONS: The research analyst decides technical, wording and UI questions. The operator keeps money, customer price moves, production and PROD, secrets, platform settings and deleting data.
+- RESEARCH: Unsure or stuck: never guess, patch or hand the gap to the operator; send the exact problem and evidence to the research analyst; the architect rules from its findings. Caps are not reset.
+- REPORT-GATE: Every agent writes its report to the path in its brief and runs `ls -lh <path>` last; no file = the run failed.
+- STATE: Every task keeps state.json under STATE_HOME (task id, sha, open defects, attempts left); never rebuild state from chat.
+- SHA-STAMP: Gate and QA reports record `git rev-parse HEAD`; a newer commit voids the pass.
+- DEFECT-ONLY: Feedback after a failure is only {file, line, defect, action} items.
+- SCRATCH: Scratch worktrees live in SCRATCH_DIR outside the repo and are removed when the item ends.

@@ -1,56 +1,56 @@
 # Claude Code harness rules
 
-A project-agnostic rule set for running Claude Code (and its subagents) on real codebases:
-factual reporting, tested fixes, one source of truth, small files, local gates, and hard stops
-before production. The rules are in [`CLAUDE.md`](CLAUDE.md); the hooks enforce the ones a machine can check.
+A shared, project-agnostic rule set for Claude Code and its subagents: factual reporting, tested fixes, one source
+of truth, small files, local gates and hard stops before production. It is split into small one-topic files
+so the agent only carries what the current task needs, and every rule a machine can check is enforced by a hook.
 
-## What is in here
-| Path | What it is |
-|---|---|
-| `CLAUDE.md` | The rules. Copy into a project and fill in **PROJECT SETTINGS**. |
-| `docs/roles.md` | The roles the rules name (operator, research analyst, architect, engineer, QA, reviewers) and the flow of one item. |
-| `hooks/guard-bash.sh` | Blocks pushes/merges to the production branch, writes that name a PROD identifier, `git add -A`/`.`, `git commit -a`, `git stash`. Date-bound approval tokens let a command through once you approve it. |
-| `hooks/check-file-growth.sh` | Size gate: a file over 200 lines (config 100) may not grow. Works on staged files, a branch range, or one file. |
-| `hooks/check-file-length.sh` | Runs the size gate after every Claude `Write`/`Edit`. |
-| `hooks/stop-check.sh` | Claude cannot end a turn while a fast check (e.g. typecheck) fails. |
-| `githooks/pre-commit` | Size gate (and an optional fast lint) at commit time, for edits made outside Claude. |
-| `templates/` | `settings.json` (hook wiring), `harness.env.example` (per-project config), `state.json` (task state on disk). |
-| `install.sh` | Copies all of the above into a project. |
+## How it is built
+Each kind of rule rides the Claude Code mechanism that fits it. Files sit at the same paths in this repo as in a
+project, so this repo enforces its own rules.
+
+| Kind of rule | Where | When Claude sees it |
+|---|---|---|
+| Laws, evidence, workflow, environments | `.claude/rules/harness/` (no `paths:`) | Every session (budget: 85 lines) |
+| Code, architecture, tests, docs standards | `.claude/rules/harness/` (with `paths:`) | When it reads or edits a matching file |
+| Gate, autonomous-run, coordinator procedures | `.claude/skills/harness-*/` | When invoked |
+| Role behaviour (8 roles) | `.claude/agents/` | When that agent is spawned |
+| Push/merge/PROD/staging/stash/size rules | `.claude/hooks/`, `.githooks/` | Enforced on every command, edit, stop and commit |
+| Project values (branches, environments, commands) | the project's `CLAUDE.md` (40 lines max) | Every session |
+
+Rules carry IDs (`- ONE-HOME: ...`); every other file cites them as `[ONE-HOME]` instead of repeating them.
+`.claude/hooks/check-structure.sh` proves the layout holds: the always-loaded budget, front matter, no rule line
+in two files, every pointer resolves, harness files unedited (lock), no legacy pointers, hooks wired.
 
 ## Install in a project
 ```bash
 git clone <this repo> ~/dev/claude-harness-rules
-~/dev/claude-harness-rules/install.sh /path/to/your/project
+~/dev/claude-harness-rules/install.sh /path/to/project            # first time
+~/dev/claude-harness-rules/install.sh --update /path/to/project   # later versions
 ```
-Then, in the project:
-1. Fill in **PROJECT SETTINGS** at the top of `CLAUDE.md`.
-2. Edit `.claude/harness.env`: production branch, PROD identifiers, the fast stop check.
-3. Commit `CLAUDE.md`, `.claude/settings.json`, `.claude/hooks/`, `.githooks/` so teammates get them.
-   Decide per project whether `.claude/harness.env` is committed (it must hold identifiers only, never secrets).
-4. Each teammate runs `git config core.hooksPath .githooks` once per clone.
+Then in the project: fill in PROJECT SETTINGS in `CLAUDE.md` (from `templates/CLAUDE.project.md`), edit
+`.claude/harness.env` (from `templates/harness.env.example`), run `.claude/hooks/check-structure.sh`, and commit
+the result as one PR. Each teammate runs `git config core.hooksPath .githooks` once per clone.
 
-`install.sh` never overwrites an existing `CLAUDE.md`, `settings.json` or `harness.env`; it tells you to merge by hand.
-Requires `bash`, `jq`, `perl`, `git`; `gh` only for the merge guard.
+The installer copies the harness-owned files and pins them in `.claude/harness.lock`. It never overwrites the
+project's `CLAUDE.md`, `.claude/harness.env` or `.claude/rules/project/`, and only adds missing hook entries to
+`.claude/settings.json`. Project-only rules go in `.claude/rules/project/<topic>.md`.
+Requires `bash`, `git`, `jq`, `perl` and `shasum`; `gh` only for the merge guard.
 
-### Use it everywhere instead
-Put a line `@~/dev/claude-harness-rules/CLAUDE.md` in `~/.claude/CLAUDE.md` to load the rules in every
-project on your machine. Hooks still need installing per project (or in `~/.claude/settings.json`).
+## Changing a rule
+Change it here, in the one file that holds it, run the gate (`tests/hooks.sh`, `tests/structure.sh`,
+`.claude/hooks/check-structure.sh`), tag a version, then run `install.sh --update` in each project. Editing a
+harness file inside a project fails the lock check by design.
 
 ## Approving a blocked action
-When you approve a production push/merge or a PROD write in writing, the command must carry today's token:
-`MAIN_APPROVED_YYYY_MM_DD` or `PROD_APPROVED_YYYY_MM_DD` (e.g. as a trailing comment `# PROD_APPROVED_2027_01_05`).
-The token expires at midnight.
+After you approve a production push/merge or a PROD write in writing, the command must carry today's token,
+`MAIN_APPROVED_YYYY_MM_DD` or `PROD_APPROVED_YYYY_MM_DD` (for example as a trailing shell comment). It expires at midnight.
 
-## Known limits (stated, not hidden)
-- The guard reads command text. A quoted ref (`git push origin "main"`) slips the push check; a write to PROD
-  through a tool that does not name a PROD identifier on the command line is not caught.
-- Shell edits (sed, scripts) skip the edit-time size hook; the pre-commit hook and a branch-range run catch them
-  unless someone commits with `--no-verify`.
-- Rules that need judgement (root cause only, factual reporting, caps, decision rights) are enforced by the
-  agent following `CLAUDE.md` and by review, not by a hook.
-- The hooks were adapted from one production project; the generalized versions here are tested by
-  `tests/run.sh`, not yet run in a second real project.
-
-## Customizing
-Change rules in `CLAUDE.md` through a PR so the team sees the diff. Keep each rule in ONE place: role or agent
-files point to `CLAUDE.md`, never copy it.
+## Known limits
+- The command guard reads command text: a quoted branch name slips the push check, and a PROD write through a
+  tool that never names a PROD identifier is not caught.
+- Shell edits (`sed -i`, scripts) skip the edit-time size hook and do not load path-scoped rules; the pre-commit
+  hook and the gate catch size, unless someone commits with `--no-verify`.
+- Whether path-scoped rules load inside subagents is not confirmed in the docs, so role files tell agents to read
+  the relevant rule files directly.
+- The duplicate check catches copied lines (8+ words), not paraphrases.
+- Judgement rules (root cause, factual reporting, caps, decision rights) are followed by the agent, not enforced.

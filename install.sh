@@ -1,20 +1,52 @@
 #!/bin/bash
-# Install the harness into a project:  ./install.sh /path/to/project
-# Never overwrites an existing CLAUDE.md, settings.json or harness.env: it prints what to merge by hand instead.
+# Install or update the harness in a project:
+#   ./install.sh /path/to/project            first install
+#   ./install.sh --update /path/to/project   overwrite harness-owned files with this checkout's version
+# Harness-owned files (the list below) are copied and pinned in .claude/harness.lock (sha256 per file); the
+# structure check fails if a project edits one. Project-owned files are created only when missing, never overwritten:
+# CLAUDE.md, .claude/harness.env, .claude/rules/project/. Settings: missing harness hooks are added, nothing removed.
 set -eu
 src=$(cd "$(dirname "$0")" && pwd)
-dst=${1:?usage: install.sh /path/to/project}
+mode=install; [ "${1:-}" = "--update" ] && { mode=update; shift; }
+dst=${1:?usage: install.sh [--update] /path/to/project}
 git -C "$dst" rev-parse --show-toplevel >/dev/null 2>&1 || { echo "not a git repo: $dst" >&2; exit 1; }
-command -v jq >/dev/null || { echo "jq is required by the hooks (brew install jq / apt install jq)" >&2; exit 1; }
-mkdir -p "$dst/.claude/hooks" "$dst/.githooks"
-cp "$src"/hooks/*.sh "$dst/.claude/hooks/" && chmod +x "$dst"/.claude/hooks/*.sh
-cp "$src/githooks/pre-commit" "$dst/.githooks/pre-commit" && chmod +x "$dst/.githooks/pre-commit"
-git -C "$dst" config core.hooksPath .githooks
-place() {  # place <from> <to>
-  if [ -e "$2" ]; then echo "KEPT existing $2 — merge $1 into it by hand"; else cp "$1" "$2"; echo "added $2"; fi
+for t in jq perl shasum; do command -v $t >/dev/null || { echo "$t is required" >&2; exit 1; }; done
+[ -z "$(git -C "$src" status --porcelain)" ] || [ -n "${HARNESS_ALLOW_DIRTY:-}" ] \
+  || { echo "harness checkout has uncommitted changes; commit or tag first" >&2; exit 1; }
+version=$(git -C "$src" describe --tags --always)
+
+owned() {
+  cd "$src" && { ls .claude/rules/harness/*.md .claude/skills/harness-*/SKILL.md .claude/agents/*.md \
+    .claude/hooks/*.sh .githooks/pre-commit; }
 }
-place "$src/CLAUDE.md" "$dst/CLAUDE.md"
-place "$src/templates/settings.json" "$dst/.claude/settings.json"
-place "$src/templates/harness.env.example" "$dst/.claude/harness.env"
-echo "hooks installed in .claude/hooks and .githooks (core.hooksPath set)."
-echo "NEXT: fill PROJECT SETTINGS in CLAUDE.md and edit .claude/harness.env."
+if [ "$mode" = install ] && [ -f "$dst/.claude/harness.lock" ]; then
+  echo "already installed ($(head -1 "$dst/.claude/harness.lock")); use --update" >&2; exit 1
+fi
+lock="harness $version"
+for f in $(owned); do
+  mkdir -p "$dst/$(dirname "$f")"
+  cp "$src/$f" "$dst/$f"
+  case "$f" in *.sh|.githooks/*) chmod +x "$dst/$f" ;; esac
+  lock="$lock
+$(cd "$dst" && shasum -a 256 "$f" | sed 's/  / /')"
+done
+printf '%s\n' "$lock" > "$dst/.claude/harness.lock"
+git -C "$dst" config core.hooksPath .githooks
+
+# Project-owned files: create only when missing.
+mkdir -p "$dst/.claude/rules/project"
+[ -e "$dst/CLAUDE.md" ] && echo "kept CLAUDE.md (compare with templates/CLAUDE.project.md)" \
+  || { cp "$src/templates/CLAUDE.project.md" "$dst/CLAUDE.md"; echo "added CLAUDE.md: fill in PROJECT SETTINGS"; }
+[ -e "$dst/.claude/harness.env" ] || { cp "$src/templates/harness.env.example" "$dst/.claude/harness.env"; echo "added .claude/harness.env"; }
+
+# Settings: add each harness hook entry whose command is not wired yet.
+s="$dst/.claude/settings.json"; [ -f "$s" ] || echo '{}' > "$s"
+tmp=$(mktemp)
+jq --slurpfile h "$src/.claude/settings.json" '
+  reduce ($h[0].hooks | to_entries[]) as $e (.;
+    reduce $e.value[] as $entry (.;
+      if ([.hooks[$e.key][]?.hooks[]?.command] | index($entry.hooks[0].command)) then .
+      else .hooks[$e.key] = ((.hooks[$e.key] // []) + [$entry]) end))' "$s" > "$tmp" && mv "$tmp" "$s"
+
+echo "$mode done: $version, $(($(wc -l < "$dst/.claude/harness.lock") - 1)) harness files locked, core.hooksPath=.githooks"
+echo "next: run .claude/hooks/check-structure.sh in the project, then commit the change as one PR"

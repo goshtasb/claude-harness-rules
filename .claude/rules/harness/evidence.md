@@ -1,0 +1,18 @@
+# Evidence and done (always loaded)
+- DONE: Done only when every rule here holds; any failure is reported as NOT DONE.
+- FACTUAL: Report only true statements; never fabricate or make results look better; no shortcut the user did not clear; when unsure, say so. Findings, plans, file lists and estimates are all claims.
+- CITE: Every claim cites file:line, a migration, a query or a commit sha, and names what was not checked.
+- REPRO: A bug fix has a passing repro test built from the defect's VERBATIM input; a deletion batch shows its deletion checklist with zero symbol hits. "Merged" is not verification.
+- PROBE: A fix on a live path also gets the deployed PROBE from PROJECT SETTINGS, paid only from an operator-approved amount; without it the item reads NOT PROBED.
+- FIXED-MEANS-TESTED: Every fix has a test; full suite and typecheck pass locally before merge; no new task starts while a merged change is red.
+- CHECK-BEFORE-ABSENT: Run these before saying anything is absent, broken or out of scope, and again after drafting a plan; checking findings does not check the conclusion:
+  - SEARCH-ALL: Search the whole repo (source, scripts, database, docs) by symbol, never by filename; re-exports hide consumers.
+  - HISTORY: Read git (`log -S`, `log --diff-filter=A`, `log -- <path>`) before concluding intent or history.
+  - CODE-BEATS-DOCS: Docs record intent, code and data record fact; when they disagree, the disagreement is the finding.
+  - PROVENANCE: Compare two rows, logs or receipts only with the same flags, sha and timestamps.
+  - RE-DERIVE: Name affected files from a search run now, never from memory, and reconcile plans with your earlier findings.
+- NOT-FOUND: Never write "it does not exist"; write "I did not find it in <scope>".
+- NOT-RUN: Name every pre-flight not run; proven on DEV is not proven on PROD.
+- TIMESTAMP-TRUTH: A logged tool result is fact at its timestamp only; a logged claim stays a claim until a gate proves it.
+- MILESTONE-PROOF: A log line records what happened plus the number or sha proving it; lines are never edited (a correction is a new line) and nothing is logged ahead of the action.
+- BREVITY: Brevity never removes a citation, a number or a named gap; no efficiency rule weakens a verification rule.
