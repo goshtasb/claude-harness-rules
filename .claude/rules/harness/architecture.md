@@ -30,11 +30,11 @@ paths:
 
 ```ts
 // BAD: deep import into another slice's internals
-import { priceLine } from '../billing/services/line-pricer';
+import { sendReminder } from '../notifications/services/reminder-sender';
 // GOOD: through the slice's public entry
-import { priceLine } from '../billing';
+import { sendReminder } from '../notifications';
 ```
 
 ## Enforcement
-- BOUNDARY-CHECK: Boundaries are checked mechanically by BOUNDARY_CHECK_CMD as a step of the local gate (harness-gate skill), not by CI and not by review.
+- BOUNDARY-CHECK: Boundaries are checked mechanically by BOUNDARY_CHECK_CMD as a step of the local gate (harness-gate skill), never by review; CI (PROJECT SETTINGS) may run the same gate.
 - BOUNDARY-DEBT: Existing violations are listed once by the check; the count may only go down.

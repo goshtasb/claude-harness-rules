@@ -14,7 +14,7 @@ disable-model-invocation: true
 | Work | Agent |
 |---|---|
 | a defect or board item | triage-pm |
-| a design question, or a change touching routing, pricing, vocabulary, schema, migrations or several slices | architect: run any measurement as a script first and brief it with the table and exact line ranges; stop it at 15 minutes ([CAPS]) |
+| a design question, or a change touching CRITICAL_AREAS, a schema, migrations or several slices | architect: run any measurement as a script first and brief it with the table and exact line ranges; stop it at 15 minutes ([CAPS]) |
 | a RISKY ruling or one that moves a correct case ([DESIGN-REVIEW]) | senior-engineer-reviewer + staff-engineer-reviewer in parallel, 1 pass each |
 | both sign off, or any other ruling | engineer, in its own worktree under SCRATCH_DIR |
 | a commit | the gate, then qa-verifier (harness-gate skill) |
@@ -25,6 +25,7 @@ disable-model-invocation: true
 - The goal, the files and line ranges, what is already ruled out, the caps, and the report path.
 - Paste no rules: the agent loads them. Cite [ID]s when one matters.
 - QA gets only the problem statement, branch, sha and gate report path.
+- Start each agent on the model MODELS (PROJECT SETTINGS) names for its role; unnamed roles inherit yours.
 
 ## Accept a hand-back only when
 - the report is on disk at the brief's path ([REPORT-GATE]);
