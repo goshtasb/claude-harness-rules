@@ -93,7 +93,23 @@ expect "write in the repo"             2 "$(h architect Write "$tmp/p/src/x.ts")
 expect "relative path in the repo"     2 "$(h architect Write "src/x.ts")"
 expect "NotebookEdit refused"          2 "$(h architect NotebookEdit "$tmp/reports/n.ipynb")"
 expect "PowerShell refused"            2 "$(h architect PowerShell 'Get-ChildItem')"
+# Shipped read-only roles that a project did NOT opt in: writes are still limited, Bash is as before
+expect "shipped role: edit in repo"        2 "$(h triage-pm Edit "$tmp/p/src/x.ts")"
+expect "shipped role: report in REPORT_DIR" 0 "$(h triage-pm Write "$tmp/reports/R.md")"
+expect "shipped role: outside REPORT_DIR"  2 "$(h triage-pm Write "$tmp/outside/x.md")"
+expect "shipped role: Bash not limited"    0 "$(h triage-pm Bash 'npm test')"
+expect "shipped role: NotebookEdit"        2 "$(h triage-pm NotebookEdit "$tmp/reports/n.ipynb")"
+expect "engineer edits the repo"           0 "$(h engineer Edit "$tmp/p/src/x.ts")"
+expect "project's own agent untouched"     0 "$(h builder Edit "$tmp/p/src/x.ts")"
 grep -v '^REPORT_DIR' .claude/harness.env > e.tmp && mv e.tmp .claude/harness.env
-expect "no REPORT_DIR: write blocked"  2 "$(h architect Write "$tmp/reports/R.md")"
+expect "no REPORT_DIR: opted-in role blocked"   2 "$(h architect Write "$tmp/reports/R.md")"
+ln -s "$tmp/p" "$tmp/outside/link"
+expect "no REPORT_DIR: report outside any repo" 0 "$(h triage-pm Write "$tmp/reports/new/R.md")"
+expect "no REPORT_DIR: source file in the repo" 2 "$(h triage-pm Edit "$tmp/p/src/x.ts")"
+expect "no REPORT_DIR: file under .git"         2 "$(h triage-pm Write "$tmp/p/.git/config")"
+expect "no REPORT_DIR: symlink into the repo"   2 "$(h triage-pm Write "$tmp/outside/link/src/x.ts")"
+expect "no REPORT_DIR: relative path in repo"   2 "$(h triage-pm Write "src/x.ts")"
+for a in "$src"/.claude/agents/*.md; do r=$(basename "$a" .md); [ "$r" = engineer ] && continue
+  grep -q "^SHIPPED=.*[' ]$r[' ]" "$src/.claude/hooks/guard-readonly.sh"; expect "SHIPPED lists $r" 0 $?; done
 echo "---- $pass passed, $fail failed"
 [ $fail -eq 0 ]

@@ -39,7 +39,9 @@ project's `CLAUDE.md`, `.claude/harness.env`, `.claude/rules/project/` or an exi
 `.claude/settings.json` it replaces only the entries that run harness hooks and the deny rules it shipped before, keeps
 the project's own deny rules, and sets `disableAllHooks` to false. Project-only rules go in `.claude/rules/project/<topic>.md`.
 In a project, Claude may not edit `.claude/hooks/`, `.githooks/`, `.claude/harness.env` or `.claude/harness.lock`
-(deny rules): a person edits them. To limit read-only roles, set `READONLY_ROLES` and `REPORT_DIR` in `.claude/harness.env`.
+(deny rules): a person edits them. The seven read-only roles may write only their report: under `REPORT_DIR` when
+`.claude/harness.env` sets it, otherwise only outside every git repository. Listing a role in `READONLY_ROLES` also
+limits its Bash to read-only commands.
 Requires Claude Code 2.1.295 or later (`onFailure: "block"` on the guard), `bash`, `git`, `jq`, `perl` and `shasum`;
 `gh` only for the merge guard. Required: branch protection with required review for the production branch on
 your git host. It is the one control nobody can bypass locally, person or agent.
@@ -78,8 +80,10 @@ that prefix is refused however it is spelled, for people and agents alike.
   `grep -r`, a script, `node --env-file=...`, `jq -n env`, `export -p` or `set`. NO-SECRETS still relies on the agent.
 - The settings-reload guard blocks a weakened `.claude/settings.json` silently: the session keeps its old hooks and
   shows no message. A `git pull` that brings in a new harness version also needs a session restart to take effect.
-- The read-only guard checks command text; it is not a sandbox. With it on, `awk`, `xargs`, `gh`, `curl`, project
-  scripts and `$(...)` are refused unless a role's `READONLY_EXTRA_<role>` allows them.
+- The read-only guard limits the Write and Edit tools of the shipped read-only roles always, but their Bash only for
+  roles in `READONLY_ROLES`: without that opt-in a read-only role can still change files through Bash. The Bash limit
+  checks command text; it is not a sandbox. With it on, `awk`, `xargs`, `gh`, `curl`, project scripts and `$(...)`
+  are refused unless a role's `READONLY_EXTRA_<role>` allows them.
 - Not built yet: a hook that checks each agent's report exists ([REPORT-GATE] is followed, not enforced; a
   `SubagentHandback` hook cannot read the agent's brief through any documented field); no measurement that the
   rules improve results.
