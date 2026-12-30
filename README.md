@@ -14,7 +14,7 @@ project, so this repo enforces its own rules.
 | Code, architecture, tests, docs standards | `.claude/rules/harness/` (with `paths:`) | When it reads or edits a matching file |
 | Gate, autonomous-run, coordinator procedures | `.claude/skills/harness-*/` | When invoked |
 | Role behaviour (8 roles) | `.claude/agents/` | When that agent is spawned |
-| Push/merge/PROD/staging/stash/size rules | `.claude/hooks/`, `.githooks/` | Enforced on every command, edit, stop and commit |
+| Push/merge/PROD/staging/stash/size rules, secrets deny rules, read-only roles (opt-in) | `.claude/hooks/`, `.githooks/`, `.claude/settings.json` | Enforced on every command, edit, stop, settings reload and commit |
 | Project values (branches, environments, commands) | the project's `CLAUDE.md` (40 lines max) | Every session |
 
 Rules carry IDs (`- ONE-HOME: ...`); every other file cites them as `[ONE-HOME]` instead of repeating them.
@@ -30,12 +30,16 @@ git -C ~/dev/claude-harness-rules checkout vX.Y.Z                  # a release t
 ```
 Then in the project: fill in PROJECT SETTINGS in `CLAUDE.md` (from `templates/CLAUDE.project.md`), edit
 `.claude/harness.env` (from `templates/harness.env.example`), run `.claude/hooks/check-structure.sh`, and commit
-the result as one PR. Each teammate runs `git config core.hooksPath .githooks` once per clone; check S9 fails until
+the result as one PR. PROJECT SETTINGS names what the generic rules point at (CONSTANTS, CRITICAL_AREAS, RISKY_AREAS,
+CRITICAL_OUTPUT, EDGE_INPUTS, PRIORITY_CORRECTNESS, MODELS, CI); `none` is a valid value. Each teammate runs `git config core.hooksPath .githooks` once per clone; check S9 fails until
 git runs the project's own `.githooks/` files (a hook manager must run those same files).
 
 The installer copies the harness-owned files and pins them in `.claude/harness.lock`. It never overwrites the
 project's `CLAUDE.md`, `.claude/harness.env`, `.claude/rules/project/` or an existing `core.hooksPath`; in
-`.claude/settings.json` it replaces only the entries that run harness hooks. Project-only rules go in `.claude/rules/project/<topic>.md`.
+`.claude/settings.json` it replaces only the entries that run harness hooks and the deny rules it shipped before, keeps
+the project's own deny rules, and sets `disableAllHooks` to false. Project-only rules go in `.claude/rules/project/<topic>.md`.
+In a project, Claude may not edit `.claude/hooks/`, `.githooks/`, `.claude/harness.env` or `.claude/harness.lock`
+(deny rules): a person edits them. To limit read-only roles, set `READONLY_ROLES` and `REPORT_DIR` in `.claude/harness.env`.
 Requires Claude Code 2.1.295 or later (`onFailure: "block"` on the guard), `bash`, `git`, `jq`, `perl` and `shasum`;
 `gh` only for the merge guard. Required: branch protection with required review for the production branch on
 your git host. It is the one control nobody can bypass locally, person or agent.
@@ -46,7 +50,7 @@ Start the top-level session that dispatches the role agents with `/harness-coord
 command may instead tell Claude to Read `.claude/skills/harness-coordinator/SKILL.md`.
 
 ## Changing a rule
-Change it here, in the one file that holds it, run the gate (`tests/hooks.sh`, `tests/structure.sh`,
+Change it here, in the one file that holds it, run the gate (`tests/hooks.sh`, `tests/readonly.sh`, `tests/structure.sh`,
 `.claude/hooks/check-structure.sh`), tag a version, then run `install.sh --update` in each project. Editing a
 harness file inside a project fails the lock check by design.
 
@@ -68,7 +72,16 @@ that prefix is refused however it is spelled, for people and agents alike.
 - Subagents get the always-loaded rules at start and path-scoped rules when they touch matching files (Claude Code
   subagent docs, "What loads at startup"). Reviewers still Read the standards first, because they may rule before
   touching any source file.
-- Open, not built yet: no hook limits what read-only roles run in Bash; no permission deny rules for secrets
-  files (NO-SECRETS is prose); no measurement that the rules improve results.
+- `claude --settings '{"disableAllHooks": true}'` turns every hook off for one run (Claude Code hooks docs); no file
+  check can see it. Branch protection still holds.
+- The secrets deny rules cover Claude's file tools and the file commands Claude Code recognizes. They do not stop
+  `grep -r`, a script, `node --env-file=...`, `jq -n env`, `export -p` or `set`. NO-SECRETS still relies on the agent.
+- The settings-reload guard blocks a weakened `.claude/settings.json` silently: the session keeps its old hooks and
+  shows no message. A `git pull` that brings in a new harness version also needs a session restart to take effect.
+- The read-only guard checks command text; it is not a sandbox. With it on, `awk`, `xargs`, `gh`, `curl`, project
+  scripts and `$(...)` are refused unless a role's `READONLY_EXTRA_<role>` allows them.
+- Not built yet: a hook that checks each agent's report exists ([REPORT-GATE] is followed, not enforced; a
+  `SubagentHandback` hook cannot read the agent's brief through any documented field); no measurement that the
+  rules improve results.
 - The duplicate check catches copied lines (8+ words), not paraphrases.
 - Judgement rules (root cause, factual reporting, caps, decision rights) are followed by the agent, not enforced.
