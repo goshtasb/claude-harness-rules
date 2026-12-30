@@ -5,11 +5,13 @@ paths:
   - "**/*.js"
   - "**/*.jsx"
   - "**/*.mjs"
+  - "**/*.cjs"
   - "**/*.py"
   - "**/*.go"
   - "**/*.rb"
   - "**/*.java"
   - "**/*.kt"
+  - "**/*.swift"
   - "**/*.rs"
 ---
 # Architecture (loads when a source file is read or edited)

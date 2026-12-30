@@ -1,13 +1,16 @@
 #!/bin/bash
-# PreToolUse[Bash] guard — the one home of the mechanical rules that [ENFORCED] lists.
-# Blocks: (1) any git push to the production branch; (2) any `gh pr merge` whose PR base is the production branch,
-# unless the command carries today's MAIN_APPROVED_<YYYY_MM_DD> token; (3) any write-shaped command that names a
-# PROD identifier, unless it carries today's PROD_APPROVED_<YYYY_MM_DD> token; (4) `git add -A|.`, `git commit -a`
-# and `git stash`. Configure in .claude/harness.env:
-#   PROTECTED_BRANCH=main          PROD_MARKERS='prod-db-id|prod.example.com'   (extended regex; empty = off)
-# Tokens are DATE-BOUND on purpose: yesterday's token is dead, so a pasted token cannot become a skeleton key.
-# Exit 2 = block the tool call and tell the agent why.
+# PreToolUse[Bash] guard: the one home of the mechanical rules that [ENFORCED] lists.
+# BLOCKS (exit 2): `git add -A|.`, `git commit -a`, `git stash`; a push whose text names the production branch.
+# ASKS THE USER (permissionDecision "ask": Claude Code shows the person a permission prompt the agent cannot answer;
+# in a headless -p run nobody can answer, so the call is denied): a push carrying HARNESS_PROTECTED_PUSH=yes (the
+# only spelling .githooks/pre-push lets through to the production branch), a `gh pr merge` whose PR base is the
+# production branch or cannot be read, and any write-shaped command naming a PROD identifier.
+# Configure in .claude/harness.env:  PROTECTED_BRANCH=main   PROD_MARKERS='prod-db-id|prod.example.com' (ERE; empty = off)
+# Fails closed: without jq or perl nothing can be checked, so everything is blocked.
 set -u
+for t in jq perl; do   # fail closed: without them no command can be checked ([GUARDS-ON-OUTCOMES])
+  command -v "$t" >/dev/null || { echo "BLOCKED (harness guard): $t is not installed, so no command can be checked." >&2; exit 2; }
+done
 input=$(cat)
 cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty')
 [ -z "$cmd" ] && exit 0
@@ -15,12 +18,15 @@ cfg="${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}/.claude/harness.env"
 [ -f "$cfg" ] && . "$cfg"
 BR=${PROTECTED_BRANCH:-main}
 block() { echo "BLOCKED (harness guard): $1" >&2; exit 2; }
+ask() {
+  jq -n --arg r "Harness guard: $1" \
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: $r}}'
+  exit 0
+}
 
 # Git rules test the COMMAND TEXT ONLY: heredoc bodies and quoted spans (commit messages, echoes) are data.
-# Known limit: a quoted ref ('git push origin "main"') slips this guard.
+# The text check is a first catch; .githooks/pre-push is the home that sees the real destination ref.
 stripped=$(printf '%s' "$cmd" | perl -0777 -pe "s/(<<-?[ \t]*['\"]?(\w+)['\"]?)([^\n]*)\n.*?\n[ \t]*\2[ \t]*(?=\n|\z)/\$1\$3/gs; s/'[^']*'|\"(?:[^\"\\\\]|\\\\.)*\"//gs")
-printf '%s' "$stripped" | grep -qE "git[[:space:]]+push[^|;&]*[[:space:]:]$BR\b" &&
-  block "pushing to $BR requires explicit written user approval. Open a PR and ask the operator."
 printf '%s' "$stripped" | grep -qE 'git[[:space:]]+add[[:space:]]+([^|;&]*[[:space:]])?(-A|--all|\.)([[:space:]]|$|[;&|])' &&
   block "stage explicit paths only: git add <file> ... ([ENFORCED])."
 printf '%s' "$stripped" | grep -qE 'git[[:space:]]+commit[^|;&]*[[:space:]](-[a-zA-Z]*a[a-zA-Z]*|--all)\b' &&
@@ -28,41 +34,35 @@ printf '%s' "$stripped" | grep -qE 'git[[:space:]]+commit[^|;&]*[[:space:]](-[a-
 printf '%s' "$stripped" | grep -qE 'git[[:space:]]+stash\b' &&
   block "never use git stash; use a scratch worktree outside the repo ([ENFORCED])."
 
-main_token="MAIN_APPROVED_$(date +%Y_%m_%d)"
-if printf '%s' "$stripped" | grep -qE '(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+merge\b'; then
-  if ! printf '%s' "$cmd" | grep -q "$main_token"; then
-    # The PR is the first positional argument after `merge` (number, URL or branch), skipping flags and their
-    # values; none = the current branch's PR, as gh resolves it. Quoted values become one placeholder token Q.
-    argv=$(printf '%s' "$cmd" | perl -0777 -pe "s/(<<-?[ \t]*['\"]?(\w+)['\"]?)([^\n]*)\n.*?\n[ \t]*\2[ \t]*(?=\n|\z)/\$1\$3/gs; s/'[^']*'|\"(?:[^\"\\\\]|\\\\.)*\"/Q/gs")
-    seg=$(printf '%s' "$argv" | grep -oE 'gh[[:space:]]+pr[[:space:]]+merge[^;&|]*' | head -1 | sed -E 's/^gh[[:space:]]+pr[[:space:]]+merge//')
-    pr=""; repo=""; skip=""
-    for tok in $seg; do
-      if [ -n "$skip" ]; then [ "$skip" = repo ] && repo=$tok; skip=""; continue; fi
-      case "$tok" in
-        -R|--repo) skip=repo ;;
-        --repo=*) repo=${tok#--repo=} ;;
-        -t|--subject|-b|--body|-F|--body-file|-A|--author-email|--match-head-commit) skip=val ;;
-        -*) ;;
-        *) [ -z "$pr" ] && pr=$tok ;;
-      esac
-    done
-    base=$(gh pr view ${pr:+"$pr"} ${repo:+-R "$repo"} --json baseRefName -q .baseRefName 2>/dev/null)
-    if [ -z "$base" ] || [ "$base" = "$BR" ]; then
-      block "merging into $BR (or a PR whose base could not be read) needs the operator's written yes; then carry today's token $main_token."
-    fi
-  else
-    echo "[guard] merge into $BR ALLOWED — explicit token $main_token present." >&2
-  fi
+# PROD check reads the RAW command (heredocs included): fail closed. RPC/POST calls count too: they can write.
+if [ -n "${PROD_MARKERS:-}" ] && printf '%s' "$cmd" | grep -qE "$PROD_MARKERS" &&
+   printf '%s' "$cmd" | grep -qiE '\b(insert|update|delete|upsert|alter|drop|truncate|grant|revoke)\b|-X[[:space:]]*(POST|PATCH|PUT|DELETE)|--request[[:space:]]*(POST|PATCH|PUT|DELETE)'; then
+  ask "this command can write to PROD. Approve only if you gave written approval for this exact write."
 fi
 
-# PROD check reads the RAW command (heredocs included): fail closed. RPC/POST calls are blocked too — they can write.
-if [ -n "${PROD_MARKERS:-}" ] && printf '%s' "$cmd" | grep -qE "$PROD_MARKERS"; then
-  if printf '%s' "$cmd" | grep -qiE '\b(insert|update|delete|upsert|alter|drop|truncate|grant|revoke)\b|-X[[:space:]]*(POST|PATCH|PUT|DELETE)|--request[[:space:]]*(POST|PATCH|PUT|DELETE)'; then
-    today_token="PROD_APPROVED_$(date +%Y_%m_%d)"
-    if printf '%s' "$cmd" | grep -q "$today_token"; then
-      echo "[guard] PROD write ALLOWED — explicit token $today_token present." >&2; exit 0
-    fi
-    block "write-shaped command against PROD needs explicit written user approval. Target DEV first, or carry today's token $today_token."
-  fi
+printf '%s' "$cmd" | grep -q 'HARNESS_PROTECTED_PUSH' &&
+  ask "this push may update the production branch $BR. Approve only if you approved this release."
+printf '%s' "$stripped" | grep -qE "git[[:space:]]+push[^|;&]*[[:space:]:+]$BR\b" &&
+  block "pushes to $BR need the operator: prefix the push with HARNESS_PROTECTED_PUSH=yes and the user is asked."
+
+if printf '%s' "$stripped" | grep -qE '(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+merge\b'; then
+  # The PR is the first positional argument after `merge` (number, URL or branch), skipping flags and their
+  # values; none = the current branch's PR, as gh resolves it. Quoted values become one placeholder token Q.
+  argv=$(printf '%s' "$cmd" | perl -0777 -pe "s/(<<-?[ \t]*['\"]?(\w+)['\"]?)([^\n]*)\n.*?\n[ \t]*\2[ \t]*(?=\n|\z)/\$1\$3/gs; s/'[^']*'|\"(?:[^\"\\\\]|\\\\.)*\"/Q/gs")
+  seg=$(printf '%s' "$argv" | grep -oE 'gh[[:space:]]+pr[[:space:]]+merge[^;&|]*' | head -1 | sed -E 's/^gh[[:space:]]+pr[[:space:]]+merge//')
+  pr=""; repo=""; skip=""
+  for tok in $seg; do
+    if [ -n "$skip" ]; then [ "$skip" = repo ] && repo=$tok; skip=""; continue; fi
+    case "$tok" in
+      -R|--repo) skip=repo ;;
+      --repo=*) repo=${tok#--repo=} ;;
+      -t|--subject|-b|--body|-F|--body-file|-A|--author-email|--match-head-commit) skip=val ;;
+      -*) ;;
+      *) [ -z "$pr" ] && pr=$tok ;;
+    esac
+  done
+  base=$(gh pr view ${pr:+"$pr"} ${repo:+-R "$repo"} --json baseRefName -q .baseRefName 2>/dev/null)
+  [ -z "$base" ] || [ "$base" = "$BR" ] &&
+    ask "this merges a PR into $BR (or a PR whose base could not be read). Approve only if you approved this release."
 fi
 exit 0

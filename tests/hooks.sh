@@ -21,7 +21,8 @@ STOP_CHECK_CMD='test ! -f broken.flag'
 STOP_CHECK_FILES='\.ts$'
 EOF
 export CLAUDE_PROJECT_DIR="$tmp/p"
-g() { printf '{"tool_input":{"command":%s}}' "$(jq -Rn --arg c "$1" '$c')" | .claude/hooks/guard-bash.sh 2>/dev/null; echo $?; }
+g() { local o rc; o=$(printf '{"tool_input":{"command":%s}}' "$(jq -Rn --arg c "$1" '$c')" | .claude/hooks/guard-bash.sh 2>/dev/null); rc=$?
+      if printf '%s' "$o" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null 2>&1; then echo ask; else echo $rc; fi; }
 expect "push to main blocked"        2 "$(g 'git push origin main')"
 expect "push HEAD:main blocked"      2 "$(g 'git push origin HEAD:main')"
 expect "push to dev allowed"         0 "$(g 'git push origin dev')"
@@ -33,10 +34,10 @@ expect "git add ./src/a.ts allowed"  0 "$(g 'git add ./src/a.ts')"
 expect "git commit -am blocked"      2 "$(g 'git commit -am x')"
 expect "git commit --amend allowed"  0 "$(g 'git commit --amend --no-edit')"
 expect "git stash blocked"           2 "$(g 'git stash')"
-expect "PROD write blocked"          2 "$(g 'psql prod-db-123 -c "delete from t"')"
+expect "PROD write asks the user"    ask "$(g 'psql prod-db-123 -c "delete from t"')"
 expect "PROD read allowed"           0 "$(g 'psql prod-db-123 -c "select 1"')"
-expect "PROD write with token"       0 "$(g "psql prod-db-123 -c \"delete from t\" # PROD_APPROVED_$(date +%Y_%m_%d)")"
-expect "PROD write stale token"      2 "$(g 'psql prod-db-123 -c "delete from t" # PROD_APPROVED_2000_01_01')"
+expect "approved-push spelling asks"  ask "$(g 'HARNESS_PROTECTED_PUSH=yes git push origin main')"
+expect "push +main blocked by text"  2 "$(g 'git push origin +HEAD:main')"
 # size gate
 seq 1 150 > a.ts && git add a.ts && git commit -qm base --no-verify
 seq 1 210 > a.ts
@@ -57,5 +58,27 @@ echo '{"stop_hook_active":false}' | .claude/hooks/stop-check.sh 2>/dev/null; exp
 echo '{"stop_hook_active":true}'  | .claude/hooks/stop-check.sh 2>/dev/null; expect "stop yields on retry" 0 $?
 rm broken.flag
 echo '{"stop_hook_active":false}' | .claude/hooks/stop-check.sh 2>/dev/null; expect "stop allowed when check passes" 0 $?
+# skip list must not glob against the disk (repro: a top-level seed file made nested seed files count)
+echo "SIZE_GATE_SKIP='seed/*'" >> .claude/harness.env
+mkdir -p seed/batches && seq 1 5 > seed/top.sql && seq 1 300 > seed/batches/b.sql
+git add seed && git commit -qm seed --no-verify && seq 1 400 > seed/batches/b.sql && git add seed/batches/b.sql
+.githooks/pre-commit >/dev/null 2>&1; expect "skip list covers nested files" 0 $?
+git reset -q --hard
+# guard fails closed without jq
+mkdir -p "$tmp/nojq" && ln -sf "$(command -v perl)" "$tmp/nojq/perl"
+nojq=$(printf '{"tool_input":{"command":"git status"}}' | PATH="$tmp/nojq" /bin/bash .claude/hooks/guard-bash.sh 2>/dev/null; echo $?)
+expect "guard blocks when jq is missing" 2 "$nojq"
+# pre-push sees the real destination ref, however the push is spelled
+git init -q --bare "$tmp/remote.git" && git remote add origin "$tmp/remote.git"
+git push -q origin HEAD:dev 2>/dev/null;                    expect "push to dev allowed by pre-push" 0 $?
+git push -q origin HEAD:main 2>/dev/null;                   expect "push HEAD:main blocked by pre-push" 1 "$(( $? != 0 ))"
+git push -q origin "HEAD:refs/heads/main" 2>/dev/null;      expect "push refs/heads/main blocked" 1 "$(( $? != 0 ))"
+git push -q origin +HEAD:main 2>/dev/null;                  expect "push +main blocked" 1 "$(( $? != 0 ))"
+HARNESS_PROTECTED_PUSH=yes git push -q origin HEAD:main 2>/dev/null; expect "approved push to main allowed" 0 $?
+git push -q origin :main 2>/dev/null;                       expect "deleting main blocked" 1 "$(( $? != 0 ))"
+# install keeps an existing (shared) core.hooksPath
+git init -q -b dev "$tmp/q" && git -C "$tmp/q" config core.hooksPath /shared/hooks
+"$src/install.sh" "$tmp/q" >/dev/null 2>&1
+expect "install keeps existing core.hooksPath" /shared/hooks "$(git -C "$tmp/q" config core.hooksPath)"
 echo "---- $pass passed, $fail failed"
 [ $fail -eq 0 ]

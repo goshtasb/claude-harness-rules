@@ -30,7 +30,7 @@ fi
 top=$(git rev-parse --show-toplevel 2>/dev/null) && [ -f "$top/.claude/harness.env" ] && . "$top/.claude/harness.env"
 SIZE_LIMIT_SOURCE=${SIZE_LIMIT_SOURCE:-200}; SIZE_LIMIT_CONFIG=${SIZE_LIMIT_CONFIG:-100}
 limit_of() {
-  for g in ${SIZE_GATE_SKIP:-}; do case "$1" in $g) echo 0; return ;; esac; done
+  set -f; for g in ${SIZE_GATE_SKIP:-}; do case "$1" in $g) set +f; echo 0; return ;; esac; done; set +f   # no disk globbing
   case "$1" in
     */node_modules/*|*/dist/*|*/build/*|*/coverage/*|*vendor/*|*package-lock.json|*yarn.lock|*pnpm-lock.yaml) echo 0 ;;
     *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|*.md|*.sh|*.html|*.css|*.py|*.sql|*.go|*.rb|*.java|*.kt|*.swift|*.rs)

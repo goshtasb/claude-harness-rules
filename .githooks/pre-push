@@ -1,0 +1,17 @@
+#!/bin/sh
+# PRE-PUSH: the one place that sees the REAL destination ref, however the push command was spelled (quoted branch,
+# refs/heads/..., +ref, git -C, bash -c, a bare push with upstream set). Blocks any push that updates or deletes
+# refs/heads/$PROTECTED_BRANCH unless HARNESS_PROTECTED_PUSH=yes is set for that one push. A person sets it; the
+# command guard sends any Claude command carrying it to the user for approval. Applies to every pusher.
+top=$(git rev-parse --show-toplevel)
+[ -f "$top/.claude/harness.env" ] && . "$top/.claude/harness.env"
+br=${PROTECTED_BRANCH:-main}
+[ "$br" = none ] && exit 0
+while read -r lref lsha rref rsha; do
+  if [ "$rref" = "refs/heads/$br" ] && [ "${HARNESS_PROTECTED_PUSH:-}" != yes ]; then
+    echo "BLOCKED (harness pre-push): this push updates $br. It needs the operator's approval:" >&2
+    echo "  HARNESS_PROTECTED_PUSH=yes git push ...   (the command guard asks the user before Claude may run it)" >&2
+    exit 1
+  fi
+done
+exit 0

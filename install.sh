@@ -17,7 +17,7 @@ version=$(git -C "$src" describe --tags --always)
 
 owned() {
   cd "$src" && { ls .claude/rules/harness/*.md .claude/skills/harness-*/SKILL.md .claude/agents/*.md \
-    .claude/hooks/*.sh .githooks/pre-commit; }
+    .claude/hooks/*.sh .githooks/pre-commit .githooks/pre-push; }
 }
 if [ "$mode" = install ] && [ -f "$dst/.claude/harness.lock" ]; then
   echo "already installed ($(head -1 "$dst/.claude/harness.lock")); use --update" >&2; exit 1
@@ -31,7 +31,9 @@ for f in $(owned); do
 $(cd "$dst" && shasum -a 256 "$f" | sed 's/  / /')"
 done
 printf '%s\n' "$lock" > "$dst/.claude/harness.lock"
-git -C "$dst" config core.hooksPath .githooks
+cur=$(git -C "$dst" config core.hooksPath || true)   # shared by every worktree of the repo: never overwrite it
+if [ -z "$cur" ]; then git -C "$dst" config core.hooksPath .githooks; cur=.githooks
+elif [ "$cur" != .githooks ]; then echo "kept core.hooksPath=$cur (shared by all worktrees); point it at .githooks yourself when every branch has the harness"; fi
 
 # Project-owned files: create only when missing.
 mkdir -p "$dst/.claude/rules/project"
@@ -48,5 +50,5 @@ jq --slurpfile h "$src/.claude/settings.json" '
       if ([.hooks[$e.key][]?.hooks[]?.command] | index($entry.hooks[0].command)) then .
       else .hooks[$e.key] = ((.hooks[$e.key] // []) + [$entry]) end))' "$s" > "$tmp" && mv "$tmp" "$s"
 
-echo "$mode done: $version, $(($(wc -l < "$dst/.claude/harness.lock") - 1)) harness files locked, core.hooksPath=.githooks"
+echo "$mode done: $version, $(($(wc -l < "$dst/.claude/harness.lock") - 1)) harness files locked, core.hooksPath=$cur"
 echo "next: run .claude/hooks/check-structure.sh in the project, then commit the change as one PR"

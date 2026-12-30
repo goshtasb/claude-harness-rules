@@ -41,13 +41,17 @@ Change it here, in the one file that holds it, run the gate (`tests/hooks.sh`, `
 `.claude/hooks/check-structure.sh`), tag a version, then run `install.sh --update` in each project. Editing a
 harness file inside a project fails the lock check by design.
 
-## Approving a blocked action
-After you approve a production push/merge or a PROD write in writing, the command must carry today's token,
-`MAIN_APPROVED_YYYY_MM_DD` or `PROD_APPROVED_YYYY_MM_DD` (for example as a trailing shell comment). It expires at midnight.
+## Approving a release or a PROD write
+The agent cannot approve these itself. A merge into the production branch, a push spelled
+`HARNESS_PROTECTED_PUSH=yes git push ...`, and any write-shaped command naming a PROD identifier make Claude Code
+show **you** a permission prompt (a PreToolUse hook `"ask"` decision). In a headless `-p` run nobody can answer it, so
+the call is denied. `.githooks/pre-push` checks the real destination ref, so a push to the production branch without
+that prefix is refused however it is spelled, for people and agents alike.
 
 ## Known limits
-- The command guard reads command text: a quoted branch name slips the push check, and a PROD write through a
-  tool that never names a PROD identifier is not caught.
+- A PROD write through a tool that never names a PROD identifier on the command line is not caught.
+- Hooks only see Claude's Bash tool and git itself; a person can still bypass git hooks with `--no-verify`.
+  Server-side branch protection is the only control nobody can skip.
 - Shell edits (`sed -i`, scripts) skip the edit-time size hook and do not load path-scoped rules; the pre-commit
   hook and the gate catch size, unless someone commits with `--no-verify`.
 - Whether path-scoped rules load inside subagents is not confirmed in the docs, so role files tell agents to read
