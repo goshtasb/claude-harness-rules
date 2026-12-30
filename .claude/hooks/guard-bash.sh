@@ -36,14 +36,17 @@ printf '%s' "$stripped" | grep -qE 'git[[:space:]]+commit[^|;&]*[[:space:]](-[a-
 printf '%s' "$stripped" | grep -qE 'git[[:space:]]+stash\b' &&
   block "never use git stash; use a scratch worktree outside the repo ([ENFORCED])."
 
-# Skipping git hooks switches off pre-commit and pre-push. Read with quotes removed but kept: git -c "core.hooksPath=x".
-# Reading the setting (git config [--get] core.hooksPath) is allowed; any other git use of it is blocked.
-unq=$(printf '%s' "$cmd" | perl -0777 -pe "s/(<<-?[ \t]*['\"]?(\w+)['\"]?)([^\n]*)\n.*?\n[ \t]*\2[ \t]*(?=\n|\z)/\$1\$3/gs; s/['\"]//g")
-printf '%s' "$unq" | grep -qE 'git[[:space:]][^;&|]*--no-verify\b' ||
+# Skipping git hooks switches off pre-commit and pre-push. Read with quotes removed but kept (git -c "core.hooksPath=x"),
+# except message values (-m/--message), which are data. Only the forms that skip or re-point hooks are blocked:
+# --no-verify on a hook-running command, commit -n, -c/--config-env core.hooksPath, setting, unsetting or removing it,
+# and GIT_CONFIG_PARAMETERS/COUNT assignments. Reading (git config [--get] core.hooksPath, log, grep) is allowed.
+unq=$(printf '%s' "$cmd" | perl -0777 -pe 's/(<<-?[ \t]*[\x27\x22]?(\w+)[\x27\x22]?)([^\n]*)\n.*?\n[ \t]*\2[ \t]*(?=\n|\z)/$1$3/gs;
+  s/((?:^|\s)(?:-m|--message)(?:=|\s+))(\x27[^\x27]*\x27|\x22(?:[^\x22\\]|\\.)*\x22)/$1MSG/g; s/[\x27\x22]//g')
+printf '%s' "$unq" | grep -qE '(^|[;&|[:space:]])git[[:space:]]([^;&|]*[[:space:]])?(commit|push|merge|pull|rebase|am)[[:space:]]([^;&|]*[[:space:]])?--no-verify\b' ||
   printf '%s' "$stripped" | grep -qE 'git[[:space:]]+commit[^|;&]*[[:space:]]-[a-zA-Z]*n[a-zA-Z]*\b' &&
   block "never skip git hooks (--no-verify, commit -n) ([ENFORCED])."
-printf '%s' "$unq" | perl -pe 's/\bconfig(\s+--get)?\s+core\.hookspath\s*(?=$|[;&|)])//gi' |
-  grep -qiE 'git[^;&|]*core\.hookspath|GIT_CONFIG_(PARAMETERS|COUNT)' &&
+G='git[^;&|]*[[:space:]]'
+printf '%s' "$unq" | grep -qiE "${G}(-c[[:space:]]*|--config-env[=[:space:]])core\.hookspath|${G}config[[:space:]]([^;&|]*[[:space:]])?core\.hookspath[[:space:]]+[^[:space:];&|)-]|${G}config[^;&|]*(--unset(-all)?|[[:space:]]unset)[^;&|]*core\.hookspath|${G}config[^;&|]*--remove-section[[:space:]]+core([[:space:];&|]|$)|(^|[;&|[:space:]])(export[[:space:]]+)?GIT_CONFIG_(PARAMETERS|COUNT)=" &&
   block "never change or override core.hooksPath: it switches off pre-commit and pre-push ([ENFORCED])."
 
 # PROD check reads the RAW command (heredocs included): fail closed. RPC/POST calls count too: they can write.

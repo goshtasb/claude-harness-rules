@@ -51,6 +51,19 @@ expect "reading hooksPath --get allowed"  0 "$(g 'git config --get core.hooksPat
 expect "grep for hooksPath allowed"       0 "$(g 'grep -n core.hooksPath install.sh')"
 expect "push -n (dry run) allowed"        0 "$(g 'git push -n origin dev')"
 expect "commit --signoff allowed"         0 "$(g 'git commit --signoff -m x')"
+expect "git -C push --no-verify blocked"  2 "$(g 'git -C . push --no-verify origin dev')"
+expect "flag after a message blocked"     2 "$(g 'git commit -m "x" --no-verify')"
+expect "config set hooksPath blocked"     2 "$(g 'git config set core.hooksPath /x')"
+expect "config unset hooksPath blocked"   2 "$(g 'git config unset core.hooksPath')"
+expect "remove core section blocked"      2 "$(g 'git config --remove-section core')"
+expect "--config-env hooksPath blocked"   2 "$(g 'git --config-env=core.hooksPath=HP push origin dev')"
+expect "export GIT_CONFIG_COUNT blocked"  2 "$(g 'export GIT_CONFIG_COUNT=1')"
+# harmless reads and messages stay allowed (repro: all five were blocked in v1.3.0, 2026-12-30 review)
+expect "message naming --no-verify ok"    0 "$(g 'git commit -m "docs: never use --no-verify"')"
+expect "--message naming hooksPath ok"    0 "$(g 'git commit --message="explain core.hooksPath in README"')"
+expect "log --grep hooksPath ok"          0 "$(g 'git log --grep=core.hooksPath')"
+expect "git grep hooksPath ok"            0 "$(g 'git grep -n core.hooksPath')"
+expect "config --unset of another key ok" 0 "$(g 'git config --unset user.name')"
 # no prompt can appear in bypassPermissions: every ask becomes a block
 gb() { printf '{"permission_mode":"bypassPermissions","tool_input":{"command":%s}}' "$(jq -Rn --arg c "$1" '$c')" \
          | .claude/hooks/guard-bash.sh >/dev/null 2>&1; echo $?; }
