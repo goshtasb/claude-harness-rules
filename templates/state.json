@@ -1,0 +1,17 @@
+{
+  "task_id": "EXAMPLE-001",
+  "title": "one line: what this task delivers",
+  "branch": "crew/example-001",
+  "sha": "<git rev-parse HEAD at the last milestone>",
+  "last_milestone": "gate-pass",
+  "gate_report": "<path to the GATE report>",
+  "qa_report": "<path to the QA report>",
+  "rulings_used": 0,
+  "review_passes_used": 0,
+  "failures": 0,
+  "attempts_left": 3,
+  "unresolved_defects": [
+    { "file": "src/example.ts", "line": 42, "defect": "what is wrong", "action": "what to do" }
+  ],
+  "not_checked": ["name every check that was not run"]
+}
