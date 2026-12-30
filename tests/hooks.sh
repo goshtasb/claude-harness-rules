@@ -84,6 +84,19 @@ seq 1 205 > a.ts && git add a.ts
 seq 1 211 > a.ts && git add a.ts
 .githooks/pre-commit 2>/dev/null; expect "pre-commit: oversized file grows" 1 $?
 git reset -q
+# settings reload guard: only a change that weakens the harness is kept out of the running session
+cc() { printf '{"hook_event_name":"ConfigChange","source":"%s","file_path":"%s"}' "$1" "${2:-}" \
+         | .claude/hooks/guard-config.sh 2>/dev/null; echo $?; }
+jq '.permissions.deny -= ["Read(~/.ssh/**)"]' .claude/settings.json > "$tmp/weak.json"
+echo '{"permissions":{"allow":["Bash(npm test)"]}}' > "$tmp/approve.json"; echo '{"disableAllHooks":true}' > "$tmp/off.json"
+expect "config: intact project settings reload"   0 "$(cc project_settings "$tmp/p/.claude/settings.json")"
+expect "config: weakened project settings kept out" 2 "$(cc project_settings "$tmp/weak.json")"
+expect "config: local approval reloads"            0 "$(cc local_settings "$tmp/approve.json")"
+expect "config: local hooks-off kept out"          2 "$(cc local_settings "$tmp/off.json")"
+expect "config: user settings change passes"       0 "$(cc user_settings)"
+mkdir -p "$tmp/empty"; nj=$(printf '{"source":"project_settings"}' | PATH="$tmp/empty" /bin/bash .claude/hooks/guard-config.sh 2>/dev/null; echo $?)
+expect "config guard blocks without jq"            2 "$nj"
+expect "project denies edits to harness config"    1 "$(jq '[.permissions.deny[] | select(. == "Edit(/.claude/harness.env)")] | length' .claude/settings.json)"
 # stop check
 touch broken.flag b.ts
 echo '{"stop_hook_active":false}' | .claude/hooks/stop-check.sh 2>/dev/null; expect "stop blocked on failing check" 2 $?
@@ -125,9 +138,26 @@ jq '.hooks.PreToolUse = [{"matcher":"Bash","hooks":[{"type":"command","command":
 expect "update refreshes the guard entry" "Bash|PowerShell block" \
   "$(jq -r '.hooks.PreToolUse[] | select(.hooks[0].command | contains("guard-bash")) | .matcher + " " + .hooks[0].onFailure' "$tmp/q/.claude/settings.json")"
 expect "update keeps the project's own hook" 1 "$(jq '[.hooks.PreToolUse[] | select(.hooks[0].command == "project-own.sh")] | length' "$tmp/q/.claude/settings.json")"
+# deny rules: harness rules added, project rules kept, project carve-outs last, retracted harness rules removed
+jq '.permissions = {"deny":["Bash(rm -rf *)","Read(!.env.ci)","Read(old-harness-rule)"]} | .disableAllHooks = true' \
+  "$tmp/q/.claude/settings.json" > "$tmp/s.json" && mv "$tmp/s.json" "$tmp/q/.claude/settings.json"
+jq '.permissions.deny += ["Read(old-harness-rule)"]' "$tmp/q/.claude/harness-settings.json" > "$tmp/s.json" \
+  && mv "$tmp/s.json" "$tmp/q/.claude/harness-settings.json"     # as if an older release had shipped that rule
+"$src/install.sh" --update "$tmp/q" >/dev/null 2>&1
+sq="$tmp/q/.claude/settings.json"
+expect "update adds every harness deny rule" 0 \
+  "$(jq -n --slurpfile a "$src/.claude/settings.json" --slurpfile b "$sq" '($a[0].permissions.deny - $b[0].permissions.deny) | length')"
+expect "update keeps project deny rules"   2 "$(jq '[.permissions.deny[] | select(. == "Bash(rm -rf *)" or . == "Read(!.env.ci)")] | length' "$sq")"
+expect "project carve-out stays last"      'Read(!.env.ci)' "$(jq -r '.permissions.deny[-1]' "$sq")"
+expect "retracted harness rule removed"    0 "$(jq '[.permissions.deny[] | select(. == "Read(old-harness-rule)")] | length' "$sq")"
+expect "update turns disableAllHooks off"  false "$(jq '.disableAllHooks' "$sq")"
+cp "$sq" "$tmp/s1.json"; "$src/install.sh" --update "$tmp/q" >/dev/null 2>&1
+cmp -s "$tmp/s1.json" "$sq"; expect "settings merge is idempotent" 0 $?
 # install refuses a harness checkout that is not on a release tag (only these self-tests may skip that)
-cp -R "$src" "$tmp/h" && git -C "$tmp/h" clean -qfd && git -C "$tmp/h" add -u \
-  && git -C "$tmp/h" -c user.email=t@example.com -c user.name=t commit -qm x --no-verify --allow-empty
+# A fresh repo, never a copy of .git: in a worktree .git points at the real repo, so tags would land there.
+git -C "$src" ls-files -co --exclude-standard > "$tmp/files" && cp -R "$src" "$tmp/h" && rm -rf "$tmp/h/.git" \
+  && git init -q "$tmp/h" && git -C "$tmp/h" add --pathspec-from-file="$tmp/files" \
+  && git -C "$tmp/h" -c user.email=t@example.com -c user.name=t commit -qm x --no-verify
 git init -q "$tmp/r"
 expect "install refuses an untagged checkout" 1 \
   "$(env -u HARNESS_ALLOW_DIRTY "$tmp/h/install.sh" "$tmp/r" 2>&1 | grep -c 'not on a release tag')"

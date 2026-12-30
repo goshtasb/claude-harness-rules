@@ -31,16 +31,16 @@ paths:
 - Why: pure functions are deterministic, testable without mocks, and survive framework changes.
 
 ```ts
-// Core: pure. Rates arrive as data from the one store [ONE-STORE]; no literal rate or keyword branch here.
-function estimateTotal(quantity: number, rate: Rate): number {
-  return quantity * rate.unitPrice * rate.multiplier;
+// Core: pure. Limits arrive as data from the one store [ONE-STORE]; no literal limit or special-case branch here.
+function isAboveLimit(reading: number, policy: AlertPolicy): boolean {
+  return reading > policy.threshold * policy.margin;
 }
 
-// Shell: fetches the rate from the store, calls the core, persists the result.
-async function handleEstimate(req: EstimateRequest, store: RateStore): Promise<Estimate> {
-  const rate = await store.rateFor(req.itemId, req.condition);
-  const total = estimateTotal(req.quantity, rate);
-  return store.saveEstimate({ ...req, total });
+// Shell: fetches the policy from the store, calls the core, persists the result.
+async function handleReading(req: ReadingRequest, store: PolicyStore): Promise<Reading> {
+  const policy = await store.policyFor(req.sensorId);
+  const isAlert = isAboveLimit(req.value, policy);
+  return store.saveReading({ ...req, isAlert });
 }
 ```
 

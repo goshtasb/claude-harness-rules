@@ -3,7 +3,7 @@
 # tests/structure.sh and each project's gate. One home for the budgets: the constants below (harness.env may lower them).
 #   S1 budget of always-loaded rule text   S2 rules front matter is strict   S3 path globs match files (WARN)
 #   S4 no rule line in two files           S5 [ID] pointers and backticked paths resolve
-#   S6 harness-owned files match .claude/harness.lock   S7 zero LEGACY_PATTERNS hits   S8 hooks wired in settings
+#   S6 harness-owned files match .claude/harness.lock   S7 zero LEGACY_PATTERNS hits   S8 hooks and deny rules wired as shipped
 #   S9 git runs this checkout's .githooks (pre-commit and pre-push are on)
 # Limits: S4 catches copied lines (8+ words), not paraphrases. S5 checks backticked paths only when they contain "/"
 # and end in a file name with a dot or in "/".
@@ -69,9 +69,9 @@ echo "S3 $( [ $nw -eq 0 ] && echo PASS || echo WARN ) $ns scoped rule files, $nw
 scope=$( { ls CLAUDE.md README.md .claude/CLAUDE.md 2>/dev/null; rules_files;
            find .claude/skills -name SKILL.md 2>/dev/null; ls .claude/agents/*.md .claude/commands/*.md 2>/dev/null; } | sort -u)
 
-# S4 NO DUPLICATES: a normalised line of 8+ words may appear in one file only.
+# S4 NO DUPLICATES: a normalised line of 8+ words may appear in one file only (front matter is config, not rules).
 dups=$(for f in $scope; do
-  awk -v F="$f" '/^```/{c=!c; next} c{next}
+  awk -v F="$f" 'NR==1 && /^---$/{fm=1; next} fm{if (/^---$/) fm=0; next} /^```/{c=!c; next} c{next}
     {l=tolower($0); gsub(/[*_`#>|]/," ",l); gsub(/^[ \t]*-[ \t]*/,"",l); gsub(/[ \t]+/," ",l); sub(/^ /,"",l); sub(/ $/,"",l)
      if (split(l, w, " ") >= 8) print l "\t" F}' "$f"
 done | sort -u | awk -F'\t' '{ if ($1==k && $2!=f0) print "  " $1 " | " f0 " + " $2; k=$1; f0=$2 }')
@@ -115,13 +115,16 @@ if [ -n "${LEGACY_PATTERNS:-}" ]; then
   else echo "S7 PASS 0 legacy pointers"; fi
 else echo "S7 SKIP no LEGACY_PATTERNS"; fi
 
-# S8 WIRING
-s8=0
-for h in guard-bash.sh check-file-length.sh stop-check.sh; do
-  jq -e --arg h "$h" '[.. | .command? // empty | select(contains($h))] | length > 0' .claude/settings.json >/dev/null 2>&1 \
-    || { bad "S8 FAIL $h is not wired in .claude/settings.json"; s8=1; }
-done
-[ $s8 -eq 0 ] && echo "S8 PASS hooks wired"
+# S8 WIRING: every hook entry and deny rule of the harness settings (.claude/harness-settings.json, locked; in the
+# harness repo its own settings.json) is in .claude/settings.json unchanged; the guard is Bash|PowerShell with
+# onFailure block; no settings file turns hooks off. Not visible here: a --settings flag given at launch.
+s8=$(.claude/hooks/check-wiring.sh .claude/settings.json 2>&1)   # the one home of the wiring rules
+[ -f .claude/settings.local.json ] && jq -e '.disableAllHooks == true' .claude/settings.local.json >/dev/null 2>&1 \
+  && s8="${s8:+$s8
+}disableAllHooks is true in settings.local.json"
+if [ -n "$s8" ]; then bad "S8 FAIL hook or deny wiring differs from the harness (change it in the harness repo):"
+  printf '%s\n' "$s8" | sed 's/^/  /'
+else echo "S8 PASS hooks and deny rules wired"; fi
 
 # S9 GIT HOOKS ARMED: core.hooksPath leads to this checkout's pre-commit and pre-push (a shared path passes only
 # when its copies are identical). Relative paths resolve from the work tree root, as git resolves them.

@@ -2,7 +2,7 @@
 name: engineer
 description: Builds ONE approved work order (from triage-pm or an architect ruling) end to end in its own git worktree. The only agent that writes code. Never run two engineers on overlapping files.
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: opus
+model: inherit
 skills:
   - harness-autonomous-run
 ---
