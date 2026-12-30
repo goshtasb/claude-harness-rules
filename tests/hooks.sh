@@ -154,8 +154,10 @@ expect "update turns disableAllHooks off"  false "$(jq '.disableAllHooks' "$sq")
 cp "$sq" "$tmp/s1.json"; "$src/install.sh" --update "$tmp/q" >/dev/null 2>&1
 cmp -s "$tmp/s1.json" "$sq"; expect "settings merge is idempotent" 0 $?
 # install refuses a harness checkout that is not on a release tag (only these self-tests may skip that)
-cp -R "$src" "$tmp/h" && git -C "$tmp/h" clean -qfd && git -C "$tmp/h" add -u \
-  && git -C "$tmp/h" -c user.email=t@example.com -c user.name=t commit -qm x --no-verify --allow-empty
+# A fresh repo, never a copy of .git: in a worktree .git points at the real repo, so tags would land there.
+git -C "$src" ls-files -co --exclude-standard > "$tmp/files" && cp -R "$src" "$tmp/h" && rm -rf "$tmp/h/.git" \
+  && git init -q "$tmp/h" && git -C "$tmp/h" add --pathspec-from-file="$tmp/files" \
+  && git -C "$tmp/h" -c user.email=t@example.com -c user.name=t commit -qm x --no-verify
 git init -q "$tmp/r"
 expect "install refuses an untagged checkout" 1 \
   "$(env -u HARNESS_ALLOW_DIRTY "$tmp/h/install.sh" "$tmp/r" 2>&1 | grep -c 'not on a release tag')"
