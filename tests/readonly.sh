@@ -109,6 +109,21 @@ expect "no REPORT_DIR: source file in the repo" 2 "$(h triage-pm Edit "$tmp/p/sr
 expect "no REPORT_DIR: file under .git"         2 "$(h triage-pm Write "$tmp/p/.git/config")"
 expect "no REPORT_DIR: symlink into the repo"   2 "$(h triage-pm Write "$tmp/outside/link/src/x.ts")"
 expect "no REPORT_DIR: relative path in repo"   2 "$(h triage-pm Write "src/x.ts")"
+# Path reading must match Claude Code's (ATTACK-2, 2026-12-30): trim, only ~ and ~/ expand, .. only as a component
+hj() { printf '%s' "$1" | .claude/hooks/guard-readonly.sh 2>/dev/null; echo $?; }   # raw hook input
+j() { jq -n --arg r "$1" --arg c "$2" --arg p "$3" '{agent_type:$r,tool_name:"Write",cwd:$c,tool_input:{file_path:$p}}'; }
+expect "~name is a folder under cwd, in the repo" 2 "$(hj "$(j triage-pm "$tmp/p" '~zz/x.ts')")"
+expect "~/ expands to home, outside any repo"     0 "$(HOME="$tmp/outside" hj "$(j triage-pm "$tmp/p" '~/r/R.md')")"
+expect "leading space, cwd outside a repo"        2 "$(hj "$(j triage-pm "$tmp/outside" " $tmp/p/src/x.ts")")"
+expect "leading tab, cwd outside a repo"          2 "$(hj "$(j triage-pm "$tmp" "$(printf '\t')$tmp/p/.git/hooks/pre-push")")"
+expect "report name with two dots"                0 "$(hj "$(j triage-pm "$tmp/p" "$tmp/reports/QA..9.md")")"
+expect ".. as a path component"                   2 "$(hj "$(j triage-pm "$tmp/p" "$tmp/reports/a/../R.md")")"
+ln -s "$tmp/p/src/not-yet.ts" "$tmp/outside/dangling"
+expect "dangling symlink into the repo"           2 "$(hj "$(j triage-pm "$tmp/p" "$tmp/outside/dangling")")"
+expect "empty file path"                          2 "$(hj "$(j triage-pm "$tmp/p" '')")"
+expect "relative path without cwd"                2 "$(hj '{"agent_type":"triage-pm","tool_name":"Write","tool_input":{"file_path":"src/x.ts"}}')"
+expect "unreadable hook input"                    2 "$(hj 'not json')"
+expect "main session, valid input, untouched"     0 "$(hj '{"tool_name":"Write","tool_input":{"file_path":"src/x.ts"}}')"
 for a in "$src"/.claude/agents/*.md; do r=$(basename "$a" .md); [ "$r" = engineer ] && continue
   grep -q "^SHIPPED=.*[' ]$r[' ]" "$src/.claude/hooks/guard-readonly.sh"; expect "SHIPPED lists $r" 0 $?; done
 echo "---- $pass passed, $fail failed"

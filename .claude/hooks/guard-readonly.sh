@@ -12,6 +12,7 @@
 set -uf   # -f: no globbing when a segment is split into words
 for t in jq perl; do command -v "$t" >/dev/null || { echo "BLOCKED (read-only guard): $t is not installed." >&2; exit 2; }; done
 input=$(cat)
+printf '%s' "$input" | jq -e 'type == "object"' >/dev/null 2>&1 || { echo "BLOCKED (read-only guard): unreadable hook input." >&2; exit 2; }
 role=$(printf '%s' "$input" | jq -r '.agent_type // empty')
 [ -z "$role" ] && exit 0
 cfg="${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}/.claude/harness.env"
@@ -21,15 +22,19 @@ strict=0; case " ${READONLY_ROLES:-} " in *" $role "*) strict=1 ;; esac
 case " $SHIPPED " in *" $role "*) ;; *) [ $strict = 1 ] || exit 0 ;; esac
 block() { echo "BLOCKED (read-only role $role): $1" >&2; exit 2; }
 # Real path of a file that may not exist yet: resolve the nearest existing ancestor, then append the rest.
-real() { perl -MCwd=realpath -e 'my ($p,@r)=(shift); while (!-e $p) { $p=~s{/([^/]*)$}{} or last; unshift @r,$1; $p="/" if $p eq "" }
+real() { perl -MCwd=realpath -e 'my ($p,@r)=(shift); while (!-e $p) { exit 1 if -l $p; $p=~s{/([^/]*)$}{} or last; unshift @r,$1; $p="/" if $p eq "" }
   print join "/", grep { length } (realpath($p) // exit 1), @r' "$1"; }
 tool=$(printf '%s' "$input" | jq -r '.tool_name // empty')
 case "$tool" in
   Write|Edit)
-    p=$(printf '%s' "$input" | jq -r '.tool_input.file_path // empty'); p=${p/#\~/$HOME}
-    case "$p" in /*) ;; *) p="$(printf '%s' "$input" | jq -r '.cwd // empty')/$p" ;; esac
-    case "$p" in *..*) block "path contains '..': $p" ;; esac
-    rp=$(real "$p") || block "cannot resolve $p"
+    # Same path reading as Claude Code: trim, expand only ~ and ~/ (~name stays relative), join a relative path to cwd.
+    p=$(printf '%s' "$input" | jq -r '.tool_input.file_path // "" | gsub("^\\s+|\\s+$"; "")')
+    [ -n "$p" ] || block "no file path."
+    case "$p" in "~") p=$HOME ;; "~/"*) p=$HOME/${p#\~/} ;; esac
+    case "$p" in /*) ;; *) cwd=$(printf '%s' "$input" | jq -r '.cwd // empty')
+      case "$cwd" in /*) p="$cwd/$p" ;; *) block "relative path without a working directory: $p" ;; esac ;; esac
+    case "/$p/" in */../*) block "path contains a '..' component: $p" ;; esac
+    rp=$(real "$p") || block "cannot resolve $p (a dangling symlink is refused)"
     if [ -n "${REPORT_DIR:-}" ]; then
       d=$(real "${REPORT_DIR/#\~/$HOME}") || block "REPORT_DIR does not exist: $REPORT_DIR"
       case "$rp" in "$d"/?*) exit 0 ;; esac
