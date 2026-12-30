@@ -93,7 +93,38 @@ expect "write in the repo"             2 "$(h architect Write "$tmp/p/src/x.ts")
 expect "relative path in the repo"     2 "$(h architect Write "src/x.ts")"
 expect "NotebookEdit refused"          2 "$(h architect NotebookEdit "$tmp/reports/n.ipynb")"
 expect "PowerShell refused"            2 "$(h architect PowerShell 'Get-ChildItem')"
+# Shipped read-only roles that a project did NOT opt in: writes are still limited, Bash is as before
+expect "shipped role: edit in repo"        2 "$(h triage-pm Edit "$tmp/p/src/x.ts")"
+expect "shipped role: report in REPORT_DIR" 0 "$(h triage-pm Write "$tmp/reports/R.md")"
+expect "shipped role: outside REPORT_DIR"  2 "$(h triage-pm Write "$tmp/outside/x.md")"
+expect "shipped role: Bash not limited"    0 "$(h triage-pm Bash 'npm test')"
+expect "shipped role: NotebookEdit"        2 "$(h triage-pm NotebookEdit "$tmp/reports/n.ipynb")"
+expect "engineer edits the repo"           0 "$(h engineer Edit "$tmp/p/src/x.ts")"
+expect "project's own agent untouched"     0 "$(h builder Edit "$tmp/p/src/x.ts")"
 grep -v '^REPORT_DIR' .claude/harness.env > e.tmp && mv e.tmp .claude/harness.env
-expect "no REPORT_DIR: write blocked"  2 "$(h architect Write "$tmp/reports/R.md")"
+expect "no REPORT_DIR: opted-in role blocked"   2 "$(h architect Write "$tmp/reports/R.md")"
+ln -s "$tmp/p" "$tmp/outside/link"
+expect "no REPORT_DIR: report outside any repo" 0 "$(h triage-pm Write "$tmp/reports/new/R.md")"
+expect "no REPORT_DIR: source file in the repo" 2 "$(h triage-pm Edit "$tmp/p/src/x.ts")"
+expect "no REPORT_DIR: file under .git"         2 "$(h triage-pm Write "$tmp/p/.git/config")"
+expect "no REPORT_DIR: symlink into the repo"   2 "$(h triage-pm Write "$tmp/outside/link/src/x.ts")"
+expect "no REPORT_DIR: relative path in repo"   2 "$(h triage-pm Write "src/x.ts")"
+# Path reading must match Claude Code's (ATTACK-2, 2026-12-30): trim, only ~ and ~/ expand, .. only as a component
+hj() { printf '%s' "$1" | .claude/hooks/guard-readonly.sh 2>/dev/null; echo $?; }   # raw hook input
+j() { jq -n --arg r "$1" --arg c "$2" --arg p "$3" '{agent_type:$r,tool_name:"Write",cwd:$c,tool_input:{file_path:$p}}'; }
+expect "~name is a folder under cwd, in the repo" 2 "$(hj "$(j triage-pm "$tmp/p" '~zz/x.ts')")"
+expect "~/ expands to home, outside any repo"     0 "$(HOME="$tmp/outside" hj "$(j triage-pm "$tmp/p" '~/r/R.md')")"
+expect "leading space, cwd outside a repo"        2 "$(hj "$(j triage-pm "$tmp/outside" " $tmp/p/src/x.ts")")"
+expect "leading tab, cwd outside a repo"          2 "$(hj "$(j triage-pm "$tmp" "$(printf '\t')$tmp/p/.git/hooks/pre-push")")"
+expect "report name with two dots"                0 "$(hj "$(j triage-pm "$tmp/p" "$tmp/reports/QA..9.md")")"
+expect ".. as a path component"                   2 "$(hj "$(j triage-pm "$tmp/p" "$tmp/reports/a/../R.md")")"
+ln -s "$tmp/p/src/not-yet.ts" "$tmp/outside/dangling"
+expect "dangling symlink into the repo"           2 "$(hj "$(j triage-pm "$tmp/p" "$tmp/outside/dangling")")"
+expect "empty file path"                          2 "$(hj "$(j triage-pm "$tmp/p" '')")"
+expect "relative path without cwd"                2 "$(hj '{"agent_type":"triage-pm","tool_name":"Write","tool_input":{"file_path":"src/x.ts"}}')"
+expect "unreadable hook input"                    2 "$(hj 'not json')"
+expect "main session, valid input, untouched"     0 "$(hj '{"tool_name":"Write","tool_input":{"file_path":"src/x.ts"}}')"
+for a in "$src"/.claude/agents/*.md; do r=$(basename "$a" .md); [ "$r" = engineer ] && continue
+  grep -q "^SHIPPED=.*[' ]$r[' ]" "$src/.claude/hooks/guard-readonly.sh"; expect "SHIPPED lists $r" 0 $?; done
 echo "---- $pass passed, $fail failed"
 [ $fail -eq 0 ]
