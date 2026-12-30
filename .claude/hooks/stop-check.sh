@@ -1,9 +1,10 @@
 #!/bin/bash
-# Stop hook — the turn may not end with a failing fast check when matching files changed ([FIXED-MEANS-TESTED]).
+# Stop hook: the first attempt to end a turn with a failing fast check is blocked ([FIXED-MEANS-TESTED]); the retry
+# yields (stop_hook_active) so a turn can never loop forever. A missing jq is reported as a hook error, not passed.
 # Configure in .claude/harness.env:  STOP_CHECK_CMD="npm run typecheck"   STOP_CHECK_FILES='\.tsx?$'
 # Keep it FAST (typecheck/lint); the full suite belongs to the local gate, not to every stop.
-# stop_hook_active guard prevents an infinite block loop (one retry, then yield).
 set -u
+command -v jq >/dev/null || { echo "stop-check could not run: jq is not installed" >&2; exit 1; }
 input=$(cat)
 active=$(printf '%s' "$input" | jq -r '.stop_hook_active // false')
 [ "$active" = "true" ] && exit 0

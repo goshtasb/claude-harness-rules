@@ -80,5 +80,13 @@ git push -q origin :main 2>/dev/null;                       expect "deleting mai
 git init -q -b dev "$tmp/q" && git -C "$tmp/q" config core.hooksPath /shared/hooks
 "$src/install.sh" "$tmp/q" >/dev/null 2>&1
 expect "install keeps existing core.hooksPath" /shared/hooks "$(git -C "$tmp/q" config core.hooksPath)"
+# install --update refreshes a stale harness hook entry and keeps the project's own hooks
+jq '.hooks.PreToolUse = [{"matcher":"Bash","hooks":[{"type":"command","command":"\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-bash.sh"}]},
+    {"matcher":"Bash","hooks":[{"type":"command","command":"project-own.sh"}]}]' "$tmp/q/.claude/settings.json" > "$tmp/s.json" \
+  && mv "$tmp/s.json" "$tmp/q/.claude/settings.json"
+"$src/install.sh" --update "$tmp/q" >/dev/null 2>&1
+expect "update refreshes the guard entry" "Bash|PowerShell block" \
+  "$(jq -r '.hooks.PreToolUse[] | select(.hooks[0].command | contains("guard-bash")) | .matcher + " " + .hooks[0].onFailure' "$tmp/q/.claude/settings.json")"
+expect "update keeps the project's own hook" 1 "$(jq '[.hooks.PreToolUse[] | select(.hooks[0].command == "project-own.sh")] | length' "$tmp/q/.claude/settings.json")"
 echo "---- $pass passed, $fail failed"
 [ $fail -eq 0 ]

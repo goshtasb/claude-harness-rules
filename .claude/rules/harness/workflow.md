@@ -1,5 +1,5 @@
 # Workflow (always loaded; roles are the agents in .claude/agents, the operator is the human owner)
-- WIP: At most 2 tasks and 2 agents at once, on different files; a new finding is one parking-lot line, never side work.
+- WIP: At most 2 tasks and 2 agents at once, on different files; a new finding is one line in PARKING_LOT (PROJECT SETTINGS), never side work.
 - CAPS: Per task at most 2 rulings, 2 review passes (QA is not one) and 3 failures (a QA FAIL counts); the architect gets 15 minutes a run and never measures. On any cap: stop; the research analyst decides.
 - DESIGN-REVIEW: Senior + staff review a ruling, 1 pass each, only when it is RISKY (money math, billing, core routing, changing a live decision layer) or moves a previously-correct case.
 - FIX-BY-DELETION: Fixes delete or replace: no new guard, keyword rule, fallback reader or parallel layer; net module lines stay flat or drop. Operator-ordered new work reports lines added.

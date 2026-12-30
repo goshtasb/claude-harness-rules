@@ -41,14 +41,15 @@ mkdir -p "$dst/.claude/rules/project"
   || { cp "$src/templates/CLAUDE.project.md" "$dst/CLAUDE.md"; echo "added CLAUDE.md: fill in PROJECT SETTINGS"; }
 [ -e "$dst/.claude/harness.env" ] || { cp "$src/templates/harness.env.example" "$dst/.claude/harness.env"; echo "added .claude/harness.env"; }
 
-# Settings: add each harness hook entry whose command is not wired yet.
+# Settings: each harness hook entry replaces any project entry that runs the same command (so matcher and
+# onFailure stay current); every other project setting and hook is kept.
 s="$dst/.claude/settings.json"; [ -f "$s" ] || echo '{}' > "$s"
 tmp=$(mktemp)
 jq --slurpfile h "$src/.claude/settings.json" '
   reduce ($h[0].hooks | to_entries[]) as $e (.;
     reduce $e.value[] as $entry (.;
-      if ([.hooks[$e.key][]?.hooks[]?.command] | index($entry.hooks[0].command)) then .
-      else .hooks[$e.key] = ((.hooks[$e.key] // []) + [$entry]) end))' "$s" > "$tmp" && mv "$tmp" "$s"
+      .hooks[$e.key] = ([(.hooks[$e.key] // [])[] | select(([.hooks[]?.command] | index($entry.hooks[0].command)) | not)] + [$entry])))' \
+  "$s" > "$tmp" && mv "$tmp" "$s"
 
 echo "$mode done: $version, $(($(wc -l < "$dst/.claude/harness.lock") - 1)) harness files locked, core.hooksPath=$cur"
 echo "next: run .claude/hooks/check-structure.sh in the project, then commit the change as one PR"

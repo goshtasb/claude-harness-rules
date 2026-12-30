@@ -6,7 +6,7 @@ disable-model-invocation: true
 # Coordinator playbook (the top-level session; the only one that dispatches agents)
 
 ## Start (every session and after every compaction)
-1. Read the open tasks' state.json files under STATE_HOME ([STATE]) and the parking lot.
+1. Read the open tasks' state.json files under STATE_HOME ([STATE]) and PARKING_LOT.
 2. Check running agents and scratch worktrees in SCRATCH_DIR; remove worktrees of finished items.
 3. Resume per the harness-autonomous-run skill.
 

@@ -11,6 +11,7 @@ Never restate a harness rule here: give its setting a value, or cite it as [ID].
 - STATE_HOME: `<folder for state.json per task>`; SCRATCH_DIR: `<temp folder outside the repo>`.
 - FEATURES_DIR: `<src/features>`; FILE_NAMES: <kebab-case | camelCase | snake_case>; TEST_LAYOUT: <adjacent | tests/>.
 - DOC_DIRS: <folders for cross-cutting docs>; ADR_DIR: `<docs/adrs>`.
+- PARKING_LOT: <one file or tracker where new findings go as one line each>.
 - AUDIENCES: <who uses the product>; TRIAGE_GATE: <optional project triage rule or none>.
 
 ## Project-only rules

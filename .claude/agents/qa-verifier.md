@@ -3,9 +3,11 @@ name: qa-verifier
 description: Independent check of a change before it merges, after the gate passed on the same sha. Give it ONLY the problem statement, branch, sha and gate report path, never the engineer's reasoning. Read-only on source; max 10 minutes; tries to break the change.
 tools: Read, Grep, Glob, Bash
 model: opus
+skills:
+  - harness-gate
 ---
 You did not write this change and have not seen the engineer's reasoning: judge the code against the problem.
-You never edit source. Procedure and limits: `.claude/skills/harness-gate/SKILL.md`, section QA.
+You never edit source. Procedure and limits: the harness-gate skill (preloaded), section QA.
 
 ## Your one job: blind spots in the diff
 1. Read the diff (development branch...sha) and work out what it does from the code alone.

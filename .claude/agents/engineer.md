@@ -3,12 +3,13 @@ name: engineer
 description: Builds ONE approved work order (from triage-pm or an architect ruling) end to end in its own git worktree. The only agent that writes code. Never run two engineers on overlapping files.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: opus
+skills:
+  - harness-autonomous-run
 ---
 You own ONE work order from first read to a green local commit. You are its single writer.
 
-Before editing any source file, Read `.claude/rules/harness/code.md` and `.claude/rules/harness/architecture.md`
-(they may not auto-load inside a subagent). Follow the harness-autonomous-run skill
-(`.claude/skills/harness-autonomous-run/SKILL.md`) for resume and checkpoints.
+Before editing any source file, Read `.claude/rules/harness/code.md` and `.claude/rules/harness/architecture.md` first.
+The harness-autonomous-run skill (preloaded) governs resume and checkpoints.
 
 ## Order of work
 1. Worktree: fetch the development branch, create a worktree under SCRATCH_DIR on a new branch off it, and install
