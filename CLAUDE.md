@@ -7,7 +7,7 @@ The rules load from `.claude/rules/harness/`; this file holds only this repo's s
 - STORE: none (no business data in this repo). CONSTANTS, GUARDS, CRITICAL_AREAS, RISKY_AREAS, CRITICAL_OUTPUT,
   EDGE_INPUTS, PRIORITY_CORRECTNESS: none (no product code). MODELS: inherit. CI: none.
 - PROBE: none (nothing deployed).
-- GATE_CMD: `tests/hooks.sh && tests/structure.sh && .claude/hooks/check-structure.sh`
+- GATE_CMD: `tests/hooks.sh && tests/readonly.sh && tests/structure.sh && .claude/hooks/check-structure.sh`
 - BOUNDARY_CHECK_CMD: none (no slices).
 - STATE_HOME / SCRATCH_DIR: `~/dev/wt-tmp`.
 - FEATURES_DIR: none. FILE_NAMES: kebab-case. TEST_LAYOUT: `tests/`. DOC_DIRS: root README only. ADR_DIR: none.

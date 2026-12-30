@@ -2,17 +2,38 @@
   "disableAllHooks": false,
   "permissions": {
     "deny": [
-      "Read(//**/.env)", "Edit(//**/.env)",
-      "Read(.env.*)", "Edit(.env.*)",
-      "Read(!.env.example)", "Read(!.env.sample)", "Read(!.env.template)",
-      "Edit(!.env.example)", "Edit(!.env.sample)", "Edit(!.env.template)",
-      "Read(*.pem)", "Read(*.key)", "Read(*.p12)", "Read(*.pfx)",
-      "Read(id_rsa*)", "Read(id_ecdsa*)", "Read(id_ed25519*)",
-      "Read(~/.ssh/**)", "Edit(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/.gnupg/**)", "Read(~/.kube/**)",
-      "Read(~/.config/gh/**)", "Read(~/.config/gcloud/**)", "Read(~/.docker/config.json)",
-      "Read(~/.netrc)", "Read(~/.pgpass)", "Read(~/.npmrc)", "Read(~/.git-credentials)",
+      "Read(//**/.env)",
+      "Edit(//**/.env)",
+      "Read(.env.*)",
+      "Edit(.env.*)",
+      "Read(!.env.example)",
+      "Read(!.env.sample)",
+      "Read(!.env.template)",
+      "Edit(!.env.example)",
+      "Edit(!.env.sample)",
+      "Edit(!.env.template)",
+      "Read(*.pem)",
+      "Read(*.key)",
+      "Read(*.p12)",
+      "Read(*.pfx)",
+      "Read(id_rsa*)",
+      "Read(id_ecdsa*)",
+      "Read(id_ed25519*)",
+      "Read(~/.ssh/**)",
+      "Edit(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.gnupg/**)",
+      "Read(~/.kube/**)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.config/gcloud/**)",
+      "Read(~/.docker/config.json)",
+      "Read(~/.netrc)",
+      "Read(~/.pgpass)",
+      "Read(~/.npmrc)",
+      "Read(~/.git-credentials)",
       "Read(~/.claude/.credentials.json)",
-      "Bash(printenv *)", "Bash(env)"
+      "Bash(printenv *)",
+      "Bash(env)"
     ]
   },
   "hooks": {
@@ -23,6 +44,16 @@
           {
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-bash.sh",
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell|Write|Edit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-readonly.sh",
             "onFailure": "block"
           }
         ]

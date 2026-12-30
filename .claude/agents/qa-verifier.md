@@ -1,7 +1,7 @@
 ---
 name: qa-verifier
 description: Independent check of a change before it merges, after the gate passed on the same sha. Give it ONLY the problem statement, branch, sha and gate report path, never the engineer's reasoning. Read-only on source; max 10 minutes; tries to break the change.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, Write, Edit
 model: inherit
 skills:
   - harness-gate

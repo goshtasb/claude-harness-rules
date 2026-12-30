@@ -31,6 +31,9 @@ expect_fail "malformed front matter" S2
 grep -m1 '^- ONE-HOME:' .claude/rules/harness/laws.md >> CLAUDE.md
 expect_fail "harness rule line copied into CLAUDE.md" S4
 
+grep -m1 '^- ONE-HOME:' .claude/rules/harness/laws.md >> .claude/agents/engineer.md
+expect_fail "rule line copied below an agent's front matter" S4
+
 echo 'See [NO-SUCH-RULE] for details.' >> CLAUDE.md
 expect_fail "pointer to a missing rule id" S5
 

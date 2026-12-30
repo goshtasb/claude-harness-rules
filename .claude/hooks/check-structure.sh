@@ -69,9 +69,9 @@ echo "S3 $( [ $nw -eq 0 ] && echo PASS || echo WARN ) $ns scoped rule files, $nw
 scope=$( { ls CLAUDE.md README.md .claude/CLAUDE.md 2>/dev/null; rules_files;
            find .claude/skills -name SKILL.md 2>/dev/null; ls .claude/agents/*.md .claude/commands/*.md 2>/dev/null; } | sort -u)
 
-# S4 NO DUPLICATES: a normalised line of 8+ words may appear in one file only.
+# S4 NO DUPLICATES: a normalised line of 8+ words may appear in one file only (front matter is config, not rules).
 dups=$(for f in $scope; do
-  awk -v F="$f" '/^```/{c=!c; next} c{next}
+  awk -v F="$f" 'NR==1 && /^---$/{fm=1; next} fm{if (/^---$/) fm=0; next} /^```/{c=!c; next} c{next}
     {l=tolower($0); gsub(/[*_`#>|]/," ",l); gsub(/^[ \t]*-[ \t]*/,"",l); gsub(/[ \t]+/," ",l); sub(/^ /,"",l); sub(/ $/,"",l)
      if (split(l, w, " ") >= 8) print l "\t" F}' "$f"
 done | sort -u | awk -F'\t' '{ if ($1==k && $2!=f0) print "  " $1 " | " f0 " + " $2; k=$1; f0=$2 }')
