@@ -46,6 +46,21 @@ expect_fail "legacy pointer left behind" S7
 
 jq 'del(.hooks.Stop)' .claude/settings.json > s.tmp && mv s.tmp .claude/settings.json
 expect_fail "stop hook not wired" S8
+# repro: v1.3.1's S8 only grepped hook file names, so each of these passed
+g='.hooks.PreToolUse |= map(if (.hooks[0].command | contains("guard-bash")) then'
+jq "$g .matcher = \"Bash\" else . end)" .claude/settings.json > s.tmp && mv s.tmp .claude/settings.json
+expect_fail "guard matcher narrowed to Bash" S8
+jq "$g del(.hooks[0].onFailure) else . end)" .claude/settings.json > s.tmp && mv s.tmp .claude/settings.json
+expect_fail "guard onFailure dropped" S8
+jq '.permissions.deny -= ["Read(~/.ssh/**)"]' .claude/settings.json > s.tmp && mv s.tmp .claude/settings.json
+expect_fail "secrets deny rule removed" S8
+jq 'del(.hooks.ConfigChange)' .claude/settings.json > s.tmp && mv s.tmp .claude/settings.json
+expect_fail "config guard not wired" S8
+jq '.permissions.deny -= ["Edit(/.claude/harness.env)"]' .claude/settings.json > s.tmp && mv s.tmp .claude/settings.json
+expect_fail "project edit-deny rule removed" S8
+echo '{"disableAllHooks":true}' > .claude/settings.local.json
+expect_fail "local settings turn hooks off" S8
+rm -f .claude/settings.local.json   # often git-ignored globally, so the fixture's git clean leaves it
 
 git config core.hooksPath "$tmp/elsewhere"
 expect_fail "git hooks not armed (core.hooksPath elsewhere)" S9

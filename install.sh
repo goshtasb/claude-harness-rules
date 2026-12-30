@@ -26,7 +26,15 @@ owned() {
 if [ "$mode" = install ] && [ -f "$dst/.claude/harness.lock" ]; then
   echo "already installed ($(head -1 "$dst/.claude/harness.lock")); use --update" >&2; exit 1
 fi
-lock="harness $version"
+ref="$dst/.claude/harness-settings.json"   # the harness settings as shipped: S8 compares with it; --update retracts from it
+oldref=$([ -f "$ref" ] && cat "$ref" || echo '{}')
+# In a project (not in the harness repo, which edits them) the harness's own files and the hooks' config are
+# edit-denied: changing them is a person's job ([ENFORCED]); install.sh is a script, so updates still work.
+mkdir -p "$dst/.claude" && jq '.permissions.deny += ["Edit(/.claude/hooks/**)", "Edit(/.claude/harness.env)",
+  "Edit(/.claude/harness.lock)", "Edit(/.claude/harness-settings.json)", "Edit(/.githooks/**)"]' \
+  "$src/.claude/settings.json" > "$ref"
+lock="harness $version
+$(cd "$dst" && shasum -a 256 .claude/harness-settings.json | sed 's/  / /')"
 for f in $(owned); do
   mkdir -p "$dst/$(dirname "$f")"
   cp "$src/$f" "$dst/$f"
@@ -46,14 +54,22 @@ mkdir -p "$dst/.claude/rules/project"
 [ -e "$dst/.claude/harness.env" ] || { cp "$src/templates/harness.env.example" "$dst/.claude/harness.env"; echo "added .claude/harness.env"; }
 
 # Settings: each harness hook entry replaces any project entry that runs the same command (so matcher and
-# onFailure stay current); every other project setting and hook is kept.
+# onFailure stay current). Deny rules: the project's own are kept, rules an older harness shipped and this one
+# dropped are retracted, the harness's are added in order, and project "!" carve-outs go last so they still apply.
+# disableAllHooks is set false (a project false overrides a user true). Every other project setting is kept.
 s="$dst/.claude/settings.json"; [ -f "$s" ] || echo '{}' > "$s"
 tmp=$(mktemp)
-jq --slurpfile h "$src/.claude/settings.json" '
+jq --slurpfile h "$ref" --argjson old "$oldref" '
   reduce ($h[0].hooks | to_entries[]) as $e (.;
     reduce $e.value[] as $entry (.;
-      .hooks[$e.key] = ([(.hooks[$e.key] // [])[] | select(([.hooks[]?.command] | index($entry.hooks[0].command)) | not)] + [$entry])))' \
+      .hooks[$e.key] = ([(.hooks[$e.key] // [])[] | select(([.hooks[]?.command] | index($entry.hooks[0].command)) | not)] + [$entry])))
+  | ($h[0].permissions.deny // []) as $hd
+  | ((.permissions.deny // []) - ($old.permissions.deny // []) - $hd) as $p
+  | ($p | map(select(test("^[A-Za-z]+\\(!")))) as $neg
+  | .permissions.deny = (($p - $neg) + $hd + $neg)
+  | .disableAllHooks = false' \
   "$s" > "$tmp" && mv "$tmp" "$s"
+echo "settings: harness hooks and deny rules merged, disableAllHooks=false (.claude/harness-settings.json is the locked reference)"
 
 echo "$mode done: $version, $(($(wc -l < "$dst/.claude/harness.lock") - 1)) harness files locked, core.hooksPath=$cur"
 echo "next: run .claude/hooks/check-structure.sh in the project, then commit the change as one PR"
