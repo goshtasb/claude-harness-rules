@@ -38,6 +38,25 @@ expect "PROD write asks the user"    ask "$(g 'psql prod-db-123 -c "delete from 
 expect "PROD read allowed"           0 "$(g 'psql prod-db-123 -c "select 1"')"
 expect "approved-push spelling asks"  ask "$(g 'HARNESS_PROTECTED_PUSH=yes git push origin main')"
 expect "push +main blocked by text"  2 "$(g 'git push origin +HEAD:main')"
+# skipping git hooks (repro: --no-verify and -c core.hooksPath pushes reached main in the 2026-12-30 recheck)
+expect "push --no-verify blocked"         2 "$(g 'git push --no-verify origin HEAD:dev')"
+expect "commit -n blocked"                2 "$(g 'git commit -n -m x')"
+expect "git -c hooksPath blocked"         2 "$(g 'git -c core.hooksPath=/dev/null push origin dev')"
+expect "quoted -c hooksPath blocked"      2 "$(g 'git -c "core.hooksPath=/dev/null" push origin "main"')"
+expect "setting hooksPath blocked"        2 "$(g 'git config core.hooksPath /tmp/x')"
+expect "unsetting hooksPath blocked"      2 "$(g 'git config --unset core.hooksPath')"
+expect "GIT_CONFIG_COUNT blocked"         2 "$(g 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x git push')"
+expect "reading hooksPath allowed"        0 "$(g 'git config core.hooksPath')"
+expect "reading hooksPath --get allowed"  0 "$(g 'git config --get core.hooksPath && echo ok')"
+expect "grep for hooksPath allowed"       0 "$(g 'grep -n core.hooksPath install.sh')"
+expect "push -n (dry run) allowed"        0 "$(g 'git push -n origin dev')"
+expect "commit --signoff allowed"         0 "$(g 'git commit --signoff -m x')"
+# no prompt can appear in bypassPermissions: every ask becomes a block
+gb() { printf '{"permission_mode":"bypassPermissions","tool_input":{"command":%s}}' "$(jq -Rn --arg c "$1" '$c')" \
+         | .claude/hooks/guard-bash.sh >/dev/null 2>&1; echo $?; }
+expect "bypass mode: PROD write blocked"     2 "$(gb 'psql prod-db-123 -c "delete from t"')"
+expect "bypass mode: approved push blocked"  2 "$(gb 'HARNESS_PROTECTED_PUSH=yes git push origin main')"
+expect "bypass mode: plain command allowed"  0 "$(gb 'git status')"
 # size gate
 seq 1 150 > a.ts && git add a.ts && git commit -qm base --no-verify
 seq 1 210 > a.ts
@@ -76,6 +95,11 @@ git push -q origin "HEAD:refs/heads/main" 2>/dev/null;      expect "push refs/he
 git push -q origin +HEAD:main 2>/dev/null;                  expect "push +main blocked" 1 "$(( $? != 0 ))"
 HARNESS_PROTECTED_PUSH=yes git push -q origin HEAD:main 2>/dev/null; expect "approved push to main allowed" 0 $?
 git push -q origin :main 2>/dev/null;                       expect "deleting main blocked" 1 "$(( $? != 0 ))"
+# PROTECTED_BRANCH=none switches the push checks off in both hooks
+cp .claude/harness.env "$tmp/env.bak" && echo 'PROTECTED_BRANCH=none' >> .claude/harness.env
+expect "none: guard allows a push to main"   0 "$(g 'git push origin main')"
+git push -q origin HEAD:main 2>/dev/null;    expect "none: pre-push allows a push to main" 0 $?
+cp "$tmp/env.bak" .claude/harness.env
 # install keeps an existing (shared) core.hooksPath
 git init -q -b dev "$tmp/q" && git -C "$tmp/q" config core.hooksPath /shared/hooks
 "$src/install.sh" "$tmp/q" >/dev/null 2>&1
@@ -88,5 +112,13 @@ jq '.hooks.PreToolUse = [{"matcher":"Bash","hooks":[{"type":"command","command":
 expect "update refreshes the guard entry" "Bash|PowerShell block" \
   "$(jq -r '.hooks.PreToolUse[] | select(.hooks[0].command | contains("guard-bash")) | .matcher + " " + .hooks[0].onFailure' "$tmp/q/.claude/settings.json")"
 expect "update keeps the project's own hook" 1 "$(jq '[.hooks.PreToolUse[] | select(.hooks[0].command == "project-own.sh")] | length' "$tmp/q/.claude/settings.json")"
+# install refuses a harness checkout that is not on a release tag (only these self-tests may skip that)
+cp -R "$src" "$tmp/h" && git -C "$tmp/h" clean -qfd && git -C "$tmp/h" add -u \
+  && git -C "$tmp/h" -c user.email=t@example.com -c user.name=t commit -qm x --no-verify --allow-empty
+git init -q "$tmp/r"
+expect "install refuses an untagged checkout" 1 \
+  "$(env -u HARNESS_ALLOW_DIRTY "$tmp/h/install.sh" "$tmp/r" 2>&1 | grep -c 'not on a release tag')"
+git -C "$tmp/h" tag v0.0.0-test && env -u HARNESS_ALLOW_DIRTY "$tmp/h/install.sh" "$tmp/r" >/dev/null 2>&1
+expect "install accepts a tagged checkout" 0 $?
 echo "---- $pass passed, $fail failed"
 [ $fail -eq 0 ]

@@ -4,6 +4,7 @@
 #   S1 budget of always-loaded rule text   S2 rules front matter is strict   S3 path globs match files (WARN)
 #   S4 no rule line in two files           S5 [ID] pointers and backticked paths resolve
 #   S6 harness-owned files match .claude/harness.lock   S7 zero LEGACY_PATTERNS hits   S8 hooks wired in settings
+#   S9 git runs this checkout's .githooks (pre-commit and pre-push are on)
 # Limits: S4 catches copied lines (8+ words), not paraphrases. S5 checks backticked paths only when they contain "/"
 # and end in a file name with a dot or in "/".
 set -u
@@ -121,5 +122,16 @@ for h in guard-bash.sh check-file-length.sh stop-check.sh; do
     || { bad "S8 FAIL $h is not wired in .claude/settings.json"; s8=1; }
 done
 [ $s8 -eq 0 ] && echo "S8 PASS hooks wired"
+
+# S9 GIT HOOKS ARMED: core.hooksPath leads to this checkout's pre-commit and pre-push (a shared path passes only
+# when its copies are identical). Relative paths resolve from the work tree root, as git resolves them.
+hp=$(git config core.hooksPath); s9=""
+if [ -z "$hp" ]; then s9="core.hooksPath is not set"
+else
+  case "$hp" in /*) hd=$hp ;; "~"*) hd="$HOME${hp#\~}" ;; *) hd="$top/$hp" ;; esac
+  for h in pre-commit pre-push; do { [ -x "$hd/$h" ] && cmp -s "$hd/$h" ".githooks/$h"; } || s9="$s9 $h"; done
+  [ -n "$s9" ] && s9="core.hooksPath=$hp does not run this checkout's .githooks/:$s9"
+fi
+if [ -n "$s9" ]; then bad "S9 FAIL $s9 (fix: git config core.hooksPath .githooks)"; else echo "S9 PASS git hooks armed ($hp)"; fi
 [ $fail -eq 0 ] && echo "STRUCTURE: PASS" && exit 0
 echo "STRUCTURE: FAIL"; exit 1

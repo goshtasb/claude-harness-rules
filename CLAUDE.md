@@ -2,7 +2,7 @@
 The rules load from `.claude/rules/harness/`; this file holds only this repo's settings.
 
 ## PROJECT SETTINGS
-- BRANCHES: work on local branches; `main` is the public release branch on GitHub (PROTECTED_BRANCH=main): every push to it is a release, asked of the user via HARNESS_PROTECTED_PUSH.
+- BRANCHES: the development branch is local `main` (unpushed commits); `main` on GitHub is the public release branch on GitHub (PROTECTED_BRANCH=main): every push to it is a release, asked of the user via HARNESS_PROTECTED_PUSH.
 - PARKING_LOT: GitHub issues of this repo.
 - STORE: none (no business data in this repo).
 - PROBE: none (nothing deployed).

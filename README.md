@@ -19,24 +19,26 @@ project, so this repo enforces its own rules.
 
 Rules carry IDs (`- ONE-HOME: ...`); every other file cites them as `[ONE-HOME]` instead of repeating them.
 `.claude/hooks/check-structure.sh` proves the layout holds: the always-loaded budget, front matter, no rule line
-in two files, every pointer resolves, harness files unedited (lock), no legacy pointers, hooks wired.
+in two files, every pointer resolves, harness files unedited (lock), no legacy pointers, hooks wired, git hooks on.
 
 ## Install in a project
 ```bash
-git clone <this repo> ~/dev/claude-harness-rules
+git clone https://github.com/goshtasb/claude-harness-rules.git ~/dev/claude-harness-rules
+git -C ~/dev/claude-harness-rules checkout vX.Y.Z                  # a release tag: the installer refuses anything else
 ~/dev/claude-harness-rules/install.sh /path/to/project            # first time
-~/dev/claude-harness-rules/install.sh --update /path/to/project   # later versions
+~/dev/claude-harness-rules/install.sh --update /path/to/project   # later versions (fetch, check out the new tag first)
 ```
 Then in the project: fill in PROJECT SETTINGS in `CLAUDE.md` (from `templates/CLAUDE.project.md`), edit
 `.claude/harness.env` (from `templates/harness.env.example`), run `.claude/hooks/check-structure.sh`, and commit
-the result as one PR. Each teammate runs `git config core.hooksPath .githooks` once per clone.
+the result as one PR. Each teammate runs `git config core.hooksPath .githooks` once per clone; check S9 fails until
+git runs the project's own `.githooks/` files (a hook manager must run those same files).
 
 The installer copies the harness-owned files and pins them in `.claude/harness.lock`. It never overwrites the
 project's `CLAUDE.md`, `.claude/harness.env`, `.claude/rules/project/` or an existing `core.hooksPath`; in
 `.claude/settings.json` it replaces only the entries that run harness hooks. Project-only rules go in `.claude/rules/project/<topic>.md`.
 Requires Claude Code 2.1.295 or later (`onFailure: "block"` on the guard), `bash`, `git`, `jq`, `perl` and `shasum`;
-`gh` only for the merge guard. Also turn on branch protection with required review for the production branch on
-your git host: it is the one control nobody can bypass locally.
+`gh` only for the merge guard. Required: branch protection with required review for the production branch on
+your git host. It is the one control nobody can bypass locally, person or agent.
 
 ## Running a session as coordinator
 Start the top-level session that dispatches the role agents with `/harness-coordinator`. The skill is user-only
@@ -57,8 +59,10 @@ that prefix is refused however it is spelled, for people and agents alike.
 
 ## Known limits
 - A PROD write through a tool that never names a PROD identifier on the command line is not caught.
-- Hooks only see Claude's Bash and PowerShell tools and git itself; a person can still bypass git hooks with `--no-verify`.
-  Server-side branch protection is the only control nobody can skip.
+- Hooks only see Claude's Bash and PowerShell tools and git itself. The guard blocks `--no-verify`, `commit -n` and
+  `core.hooksPath` changes in the commands it sees, but a person, or an agent writing `.git/config` through a file
+  edit or a script, can still switch git hooks off. Server-side branch protection is the only control nobody can skip.
+- In `bypassPermissions` mode nobody is asked, so every "ask" case (PROD writes, releases) is blocked instead.
 - Shell edits (`sed -i`, scripts) skip the edit-time size hook and do not load path-scoped rules; the pre-commit
   hook and the gate catch size, unless someone commits with `--no-verify`.
 - Subagents get the always-loaded rules at start and path-scoped rules when they touch matching files (Claude Code

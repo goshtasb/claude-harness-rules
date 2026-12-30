@@ -47,6 +47,12 @@ expect_fail "legacy pointer left behind" S7
 jq 'del(.hooks.Stop)' .claude/settings.json > s.tmp && mv s.tmp .claude/settings.json
 expect_fail "stop hook not wired" S8
 
+git config core.hooksPath "$tmp/elsewhere"
+expect_fail "git hooks not armed (core.hooksPath elsewhere)" S9
+git config --unset core.hooksPath
+expect_fail "git hooks not armed (core.hooksPath unset)" S9
+git config core.hooksPath .githooks
+
 echo '- EXTRA: local edit' >> .claude/rules/harness/laws.md
 "$src/install.sh" --update "$tmp/p" >/dev/null && out=$(chk) && ok "--update restores a locked file" \
   || { bad "--update restores a locked file"; printf '%s\n' "$out"; }

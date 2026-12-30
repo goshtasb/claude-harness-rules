@@ -18,7 +18,9 @@ cfg="${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}/.claude/harness.env"
 [ -f "$cfg" ] && . "$cfg"
 BR=${PROTECTED_BRANCH:-main}
 block() { echo "BLOCKED (harness guard): $1" >&2; exit 2; }
-ask() {
+ask() {   # bypassPermissions shows no prompt, and the docs do not say what "ask" does there: block instead
+  [ "$(printf '%s' "$input" | jq -r '.permission_mode // empty')" = bypassPermissions ] &&
+    block "$1 (Permission prompts are off in this session, so the call is blocked.)"
   jq -n --arg r "Harness guard: $1" \
     '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: $r}}'
   exit 0
@@ -34,12 +36,23 @@ printf '%s' "$stripped" | grep -qE 'git[[:space:]]+commit[^|;&]*[[:space:]](-[a-
 printf '%s' "$stripped" | grep -qE 'git[[:space:]]+stash\b' &&
   block "never use git stash; use a scratch worktree outside the repo ([ENFORCED])."
 
+# Skipping git hooks switches off pre-commit and pre-push. Read with quotes removed but kept: git -c "core.hooksPath=x".
+# Reading the setting (git config [--get] core.hooksPath) is allowed; any other git use of it is blocked.
+unq=$(printf '%s' "$cmd" | perl -0777 -pe "s/(<<-?[ \t]*['\"]?(\w+)['\"]?)([^\n]*)\n.*?\n[ \t]*\2[ \t]*(?=\n|\z)/\$1\$3/gs; s/['\"]//g")
+printf '%s' "$unq" | grep -qE 'git[[:space:]][^;&|]*--no-verify\b' ||
+  printf '%s' "$stripped" | grep -qE 'git[[:space:]]+commit[^|;&]*[[:space:]]-[a-zA-Z]*n[a-zA-Z]*\b' &&
+  block "never skip git hooks (--no-verify, commit -n) ([ENFORCED])."
+printf '%s' "$unq" | perl -pe 's/\bconfig(\s+--get)?\s+core\.hookspath\s*(?=$|[;&|)])//gi' |
+  grep -qiE 'git[^;&|]*core\.hookspath|GIT_CONFIG_(PARAMETERS|COUNT)' &&
+  block "never change or override core.hooksPath: it switches off pre-commit and pre-push ([ENFORCED])."
+
 # PROD check reads the RAW command (heredocs included): fail closed. RPC/POST calls count too: they can write.
 if [ -n "${PROD_MARKERS:-}" ] && printf '%s' "$cmd" | grep -qE "$PROD_MARKERS" &&
    printf '%s' "$cmd" | grep -qiE '\b(insert|update|delete|upsert|alter|drop|truncate|grant|revoke)\b|-X[[:space:]]*(POST|PATCH|PUT|DELETE)|--request[[:space:]]*(POST|PATCH|PUT|DELETE)'; then
   ask "this command can write to PROD. Approve only if you gave written approval for this exact write."
 fi
 
+[ "$BR" = none ] && exit 0   # no protected branch: the push and merge checks below are off
 printf '%s' "$cmd" | grep -q 'HARNESS_PROTECTED_PUSH' &&
   ask "this push may update the production branch $BR. Approve only if you approved this release."
 printf '%s' "$stripped" | grep -qE "git[[:space:]]+push[^|;&]*[[:space:]:+]$BR\b" &&
