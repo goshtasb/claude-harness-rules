@@ -14,7 +14,7 @@ project, so this repo enforces its own rules.
 | Code, architecture, tests, docs standards | `.claude/rules/harness/` (with `paths:`) | When it reads or edits a matching file |
 | Gate, autonomous-run, coordinator procedures | `.claude/skills/harness-*/` | When invoked |
 | Role behaviour (8 roles) | `.claude/agents/` | When that agent is spawned |
-| Push/merge/PROD/staging/stash/size rules, secrets deny rules, read-only roles (opt-in) | `.claude/hooks/`, `.githooks/`, `.claude/settings.json` | Enforced on every command, edit, stop, settings reload and commit |
+| Push/merge/PROD/staging/stash/size rules, sudo, publish and deploy, secret files (deny rules, commit check), read-only roles (opt-in) | `.claude/hooks/`, `.githooks/`, `.claude/settings.json` | Enforced on every command, edit, stop, settings reload and commit |
 | Project values (branches, environments, commands) | the project's `CLAUDE.md` (40 lines max) | Every session |
 
 Rules carry IDs (`- ONE-HOME: ...`); every other file cites them as `[ONE-HOME]` instead of repeating them.
@@ -58,8 +58,8 @@ harness file inside a project fails the lock check by design.
 
 ## Approving a release or a PROD write
 The agent cannot approve these itself. A merge into the production branch, a push spelled
-`HARNESS_PROTECTED_PUSH=yes git push ...`, and any write-shaped command naming a PROD identifier make Claude Code
-show **you** a permission prompt (a PreToolUse hook `"ask"` decision). In a headless `-p` run nobody can answer it, so
+`HARNESS_PROTECTED_PUSH=yes git push ...`, any write-shaped command naming a PROD identifier, and a publish or deploy
+command (`DEPLOY_ASK` in `.claude/harness.env`) make Claude Code show **you** a permission prompt (a PreToolUse hook `"ask"` decision). In a headless `-p` run nobody can answer it, so
 the call is denied. `.githooks/pre-push` checks the real destination ref, so a push to the production branch without
 that prefix is refused however it is spelled, for people and agents alike.
 
@@ -68,7 +68,12 @@ that prefix is refused however it is spelled, for people and agents alike.
 - Hooks only see Claude's Bash and PowerShell tools and git itself. The guard blocks `--no-verify`, `commit -n` and
   `core.hooksPath` changes in the commands it sees, but a person, or an agent writing `.git/config` through a file
   edit or a script, can still switch git hooks off. Server-side branch protection is the only control nobody can skip.
-- In `bypassPermissions` mode nobody is asked, so every "ask" case (PROD writes, releases) is blocked instead.
+- In `bypassPermissions` mode nobody is asked, so every "ask" case (PROD writes, releases, publishes, deploys) is blocked instead.
+- The `sudo` block and the publish/deploy ask read the command text with quoted spans and heredoc bodies removed:
+  `bash -c "sudo ..."`, `xargs sudo`, a script or a heredoc is not caught, and an unquoted `echo npm publish` asks.
+  The default publish/deploy list is short (no `pnpm publish`, `yarn publish` or other deploy tools): add yours with `DEPLOY_ASK`.
+- The secret-file commit check goes by file name only: a secret pasted into another file is not caught, nor is a
+  commit made with git hooks off.
 - Shell edits (`sed -i`, scripts) skip the edit-time size hook and do not load path-scoped rules; the pre-commit
   hook and the gate catch size, unless someone commits with `--no-verify`.
 - Subagents get the always-loaded rules at start and path-scoped rules when they touch matching files (Claude Code

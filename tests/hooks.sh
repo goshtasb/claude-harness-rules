@@ -70,6 +70,21 @@ gb() { printf '{"permission_mode":"bypassPermissions","tool_input":{"command":%s
 expect "bypass mode: PROD write blocked"     2 "$(gb 'psql prod-db-123 -c "delete from t"')"
 expect "bypass mode: approved push blocked"  2 "$(gb 'HARNESS_PROTECTED_PUSH=yes git push origin main')"
 expect "bypass mode: plain command allowed"  0 "$(gb 'git status')"
+# sudo is blocked as a command word (repro: `sudo apt-get install jq` and `echo $(sudo id)` passed in v1.4.2)
+for c in 'sudo id' 'sudo apt-get install jq' 'echo $(sudo id)' 'ls | sudo tee /etc/x' 'FOO=1 sudo id' 'if true; then sudo id; fi'; do
+  expect "sudo blocked: $c" 2 "$(g "$c")"; done
+for c in 'git commit -m "do not use sudo"' 'grep sudo README.md' 'man sudo' 'echo pseudo sudoers'; do
+  expect "sudo allowed: $c" 0 "$(g "$c")"; done
+# publish and production deploy ask the user (repro: all passed in v1.4.2); dry runs, reads and tag pushes pass
+for c in 'npm publish' 'vercel --prod' 'gh release create v1' 'gh release delete v1' 'vercel deploy --prod' 'terraform apply' \
+    'kubectl apply -f x.yaml' 'kubectl -n prod apply -f x.yaml' 'terraform -chdir=infra apply' 'npm publish --dry-run && npm publish'; do
+  expect "deploy asks: $c" ask "$(g "$c")"; done
+for c in 'npm publish --dry-run' 'kubectl apply --dry-run=client -f x.yaml' 'git push origin v1.4.2' 'git push --tags' \
+    'kubectl get pods' 'gh release view v1' 'git commit -m "npm publish"' 'terraform plan' 'vercel deploy'; do
+  expect "deploy allowed: $c" 0 "$(g "$c")"; done
+expect "bypass mode: publish blocked"        2 "$(gb 'npm publish')"
+expect "push block wins over the deploy ask" 2 "$(g 'npm publish && git push origin main')"
+expect "sudo block wins over the deploy ask" 2 "$(g 'npm publish; sudo id')"
 # size gate
 seq 1 150 > a.ts && git add a.ts && git commit -qm base --no-verify
 seq 1 210 > a.ts
@@ -84,6 +99,17 @@ seq 1 205 > a.ts && git add a.ts
 seq 1 211 > a.ts && git add a.ts
 .githooks/pre-commit 2>/dev/null; expect "pre-commit: oversized file grows" 1 $?
 git reset -q
+# secret files may not be committed (repro: a force-added .env went through pre-commit in v1.4.2)
+pc() { .githooks/pre-commit >/dev/null 2>&1; echo $?; git reset -q; }
+mkdir -p certs "my dir" fixtures; for f in .env .env.production .env.example certs/server.pem "my dir/id_rsa" fixtures/t.key ok.txt; do echo x > "$f"; done
+for f in .env .env.production certs/server.pem "my dir/id_rsa" fixtures/t.key; do
+  git add -f "$f"; expect "pre-commit: staged $f blocked" 1 "$(pc)"; done
+rm .env; git add -f ok.txt && git commit -qm ok --no-verify && git mv ok.txt .env; expect "pre-commit: rename to .env blocked" 1 "$(pc)"
+mv .env ok.txt; git add -f .env.example ok.txt;   expect "pre-commit: .env.example and a source file allowed" 0 "$(pc)"
+echo x > .env && git add -f .env && git commit -qm tracked-secret --no-verify && git rm -q --cached .env
+expect "pre-commit: deleting a tracked .env allowed" 0 "$(pc)"; rm -rf .env .env.production .env.example certs "my dir"
+echo "SECRET_FILES_ALLOW='fixtures/*'" >> .claude/harness.env; git add -f fixtures/t.key
+expect "pre-commit: SECRET_FILES_ALLOW path allowed" 0 "$(pc)"; rm -rf fixtures
 # settings reload guard: only a change that weakens the harness is kept out of the running session
 cc() { printf '{"hook_event_name":"ConfigChange","source":"%s","file_path":"%s"}' "$1" "${2:-}" \
          | .claude/hooks/guard-config.sh 2>/dev/null; echo $?; }
@@ -125,6 +151,13 @@ git push -q origin :main 2>/dev/null;                       expect "deleting mai
 cp .claude/harness.env "$tmp/env.bak" && echo 'PROTECTED_BRANCH=none' >> .claude/harness.env
 expect "none: guard allows a push to main"   0 "$(g 'git push origin main')"
 git push -q origin HEAD:main 2>/dev/null;    expect "none: pre-push allows a push to main" 0 $?
+expect "none: sudo still blocked"            2 "$(g 'sudo id')"
+expect "none: publish still asks"            ask "$(g 'npm publish')"
+echo "DEPLOY_ASK=''" >> .claude/harness.env; expect "DEPLOY_ASK empty: publish allowed" 0 "$(g 'npm publish')"
+echo "DEPLOY_ASK='fly[[:space:]]+deploy'" >> .claude/harness.env
+expect "DEPLOY_ASK set: its command asks"    ask "$(g 'fly deploy')"
+expect "DEPLOY_ASK set: replaces the list"   0 "$(g 'npm publish')"
+echo "DEPLOY_ASK='('" >> .claude/harness.env; expect "DEPLOY_ASK invalid: blocked" 2 "$(g 'git status')"
 cp "$tmp/env.bak" .claude/harness.env
 # install keeps an existing (shared) core.hooksPath
 git init -q -b dev "$tmp/q" && git -C "$tmp/q" config core.hooksPath /shared/hooks
