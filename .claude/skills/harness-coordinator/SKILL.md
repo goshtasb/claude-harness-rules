@@ -6,8 +6,9 @@ disable-model-invocation: true
 # Coordinator playbook (the top-level session; the only one that dispatches agents)
 
 ## Start (every session and after every compaction)
-1. Read the open tasks' state.json files under STATE_HOME ([STATE]) and PARKING_LOT. A task past [TIME-CAP] goes to
-   the research-analyst before any other step. Name the session's main project ([SESSION-SCOPE], [ONE-PROJECT]).
+1. Read the open tasks' state.json files under STATE_HOME ([STATE]) and PARKING_LOT. A task past [TIME-CAP] (its
+   clock: `started` or the latest time in `time_cap_rounds`) takes its Stops step before any other step. Name the
+   session's main project ([SESSION-SCOPE], [ONE-PROJECT]).
 2. Check running agents and scratch worktrees in SCRATCH_DIR; remove worktrees of finished items.
 3. Resume per the harness-autonomous-run skill.
 
@@ -38,7 +39,11 @@ disable-model-invocation: true
 Otherwise send the same agent back with [DEFECT-ONLY] items and count the failure ([CAPS]).
 
 ## Stops
-Any [CAPS] cap hit; a task past [TIME-CAP] (its own outcome, not the [CAPS] one); the session's project is done ([SESSION-SCOPE]); 10% of a test run failing (stop and diagnose); 5 back-to-back paid failures on one issue.
+Any [CAPS] cap hit; a task past [TIME-CAP]: add `{"stopped": <now>}` to its `time_cap_rounds`, send it to the
+research-analyst, then the architect, and write the time of the architect's ruling as `"re_evaluated"` in that entry
+(the ruling does not add to `rulings_used`); a [CAPS] cap hit while [TIME-CAP] holds goes this way instead; the
+session's project is done ([SESSION-SCOPE]); 10% of a test run failing (stop and diagnose); 5 back-to-back paid
+failures on one issue.
 
 ## Report to the operator
 Short bullets: Done / In pipeline / Waiting on you. "Waiting on you" holds only the operator's decisions
