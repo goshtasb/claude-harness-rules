@@ -1,7 +1,10 @@
 {
   "task_id": "EXAMPLE-001",
   "title": "one line: what this task delivers",
-  "started": "<UTC time the task began, e.g. 2026-01-31T14:00:00Z; [TIME-CAP] counts from here>",
+  "started": "<UTC time the task began, e.g. 2026-01-31T14:00:00Z; never changed; [TIME-CAP] counts from here>",
+  "time_cap_rounds": [
+    { "stopped": "<UTC time of a [TIME-CAP] stop>", "re_evaluated": "<UTC time of the architect's ruling, or null>" }
+  ],
   "branch": "crew/example-001",
   "sha": "<git rev-parse HEAD at the last milestone>",
   "last_milestone": "gate-pass",
