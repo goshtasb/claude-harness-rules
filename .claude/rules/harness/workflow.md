@@ -1,6 +1,6 @@
 # Workflow (always loaded; roles are the agents in .claude/agents, the operator is the human owner)
 - WIP: At most 2 tasks and 2 agents at once, on different files; a new finding is one line in PARKING_LOT (PROJECT SETTINGS), never side work.
-- CAPS: Per task at most 2 rulings, 2 review passes (QA is not one) and 3 failures (a QA FAIL counts); the architect gets 15 minutes a run and never measures. On any cap: stop; the research analyst decides.
+- CAPS: Per task at most 2 rulings, 2 review passes (QA is not one) and 3 failures (a QA FAIL counts); the architect gets 15 minutes a run and never measures. On one of these caps: stop; the research analyst decides.
 - TIME-CAP: A problem unresolved 12 hours after its task's start time: stop and report, then [RESEARCH]: the research analyst sends a recommended answer and the architect re-evaluates. No further attempt before that.
 - ONE-PROJECT: One project (one operator-ordered goal) at a time: finish it, or have the operator end it, before starting another; the tasks [WIP] allows belong to it.
 - SESSION-SCOPE: A session works only on its main project unless the operator asks for something else in it; when that project is done: stop, say so, and ask the operator to clear the session.
