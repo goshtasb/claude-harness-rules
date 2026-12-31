@@ -6,7 +6,8 @@ disable-model-invocation: true
 # Coordinator playbook (the top-level session; the only one that dispatches agents)
 
 ## Start (every session and after every compaction)
-1. Read the open tasks' state.json files under STATE_HOME ([STATE]) and PARKING_LOT.
+1. Read the open tasks' state.json files under STATE_HOME ([STATE]) and PARKING_LOT. A task past [TIME-CAP] goes to
+   the research-analyst before any other step. Name the session's main project ([SESSION-SCOPE], [ONE-PROJECT]).
 2. Check running agents and scratch worktrees in SCRATCH_DIR; remove worktrees of finished items.
 3. Resume per the harness-autonomous-run skill.
 
@@ -37,7 +38,7 @@ disable-model-invocation: true
 Otherwise send the same agent back with [DEFECT-ONLY] items and count the failure ([CAPS]).
 
 ## Stops
-Any cap hit; 10% of a test run failing (stop and diagnose); 5 back-to-back paid failures on one issue.
+Any cap hit ([CAPS], [TIME-CAP]); the session's project is done ([SESSION-SCOPE]); 10% of a test run failing (stop and diagnose); 5 back-to-back paid failures on one issue.
 
 ## Report to the operator
 Short bullets: Done / In pipeline / Waiting on you. "Waiting on you" holds only the operator's decisions

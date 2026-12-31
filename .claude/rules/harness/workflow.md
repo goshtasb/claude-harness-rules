@@ -1,6 +1,9 @@
 # Workflow (always loaded; roles are the agents in .claude/agents, the operator is the human owner)
 - WIP: At most 2 tasks and 2 agents at once, on different files; a new finding is one line in PARKING_LOT (PROJECT SETTINGS), never side work.
 - CAPS: Per task at most 2 rulings, 2 review passes (QA is not one) and 3 failures (a QA FAIL counts); the architect gets 15 minutes a run and never measures. On any cap: stop; the research analyst decides.
+- TIME-CAP: A problem unresolved 12 hours after its task's start time: stop and report, then [RESEARCH]: the research analyst sends a recommended answer and the architect re-evaluates. No further attempt before that.
+- ONE-PROJECT: One project (one operator-ordered goal) at a time: finish it, or have the operator end it, before starting another; the tasks [WIP] allows belong to it.
+- SESSION-SCOPE: A session works only on its main project unless the operator asks for something else in it; when that project is done: stop, say so, and ask the operator to clear the session.
 - DESIGN-REVIEW: Senior + staff review a ruling, 1 pass each, only when it is RISKY (touches RISKY_AREAS in PROJECT SETTINGS, or changes a live decision layer) or moves a previously-correct case.
 - FIX-BY-DELETION: Fixes delete or replace: no new guard, special-case match rule, fallback path or parallel layer; net module lines stay flat or drop. Operator-ordered new work reports lines added.
 - MOVED-CASES: A change that moves a previously-correct case lists each once (old vs new); a move in CRITICAL_OUTPUT (PROJECT SETTINGS) goes to the operator, every other move to the research analyst ("accept, or keep piece X"). No ruling loops.
@@ -8,7 +11,7 @@
 - DECISIONS: The research analyst decides technical, wording and UI questions. The operator keeps money, CRITICAL_OUTPUT moves, production and PROD, secrets, platform settings and deleting data.
 - RESEARCH: Unsure or stuck: never guess, patch or hand the gap to the operator; send the exact problem and evidence to the research analyst; the architect rules from its findings. Caps are not reset.
 - REPORT-GATE: Every agent writes its report to the path in its brief and runs `ls -lh <path>` last; no file = the run failed.
-- STATE: Every task keeps state.json under STATE_HOME (task id, sha, open defects, attempts left); never rebuild state from chat.
+- STATE: Every task keeps state.json under STATE_HOME (task id, start time, sha, open defects, attempts left); never rebuild state from chat.
 - SHA-STAMP: Gate and QA reports record `git rev-parse HEAD`; a newer commit voids the pass.
 - DEFECT-ONLY: Feedback after a failure is only {file, line, defect, action} items.
 - SCRATCH: Scratch worktrees live in SCRATCH_DIR outside the repo and are removed when the item ends.
