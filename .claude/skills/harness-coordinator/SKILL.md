@@ -38,7 +38,7 @@ disable-model-invocation: true
 Otherwise send the same agent back with [DEFECT-ONLY] items and count the failure ([CAPS]).
 
 ## Stops
-Any cap hit ([CAPS], [TIME-CAP]); the session's project is done ([SESSION-SCOPE]); 10% of a test run failing (stop and diagnose); 5 back-to-back paid failures on one issue.
+Any [CAPS] cap hit; a task past [TIME-CAP] (its own outcome, not the [CAPS] one); the session's project is done ([SESSION-SCOPE]); 10% of a test run failing (stop and diagnose); 5 back-to-back paid failures on one issue.
 
 ## Report to the operator
 Short bullets: Done / In pipeline / Waiting on you. "Waiting on you" holds only the operator's decisions
